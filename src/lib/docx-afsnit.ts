@@ -93,16 +93,20 @@ function tekstAf(sdt: XElement): string {
 /** Skabelonindhold (tabeller, eksempeltekst) mellem feltet og næste overskrift eller felt. */
 function efterfoelgende(sdt: XElement): XElement[] {
   const ud: XElement[] = [];
+  let naeste: XElement | null = null;
   for (let n = sdt.nextSibling; n; n = n.nextSibling) {
     if (n.nodeType !== 1) continue;
     const el = n as XElement;
-    if (el.localName === 'sdt' || el.localName === 'sectPr') break;
-    if (el.localName === 'p' && OVERSKRIFT.test(stil(el) ?? '')) break;
-    const beskyttet = el.getElementsByTagNameNS(W, 'sectPr').length > 0
-      || Array.from({ length: el.getElementsByTagNameNS(W, 'br').length }, (_, i) => el.getElementsByTagNameNS(W, 'br')[i]).some((b) => b.getAttributeNS(W, 'type') === 'page');
-    if (!beskyttet && (el.localName === 'p' || el.localName === 'tbl')) ud.push(el);
+    if (el.localName === 'sdt' || el.localName === 'sectPr') { naeste = el; break; }
+    if (el.localName === 'p' && OVERSKRIFT.test(stil(el) ?? '')) { naeste = el; break; }
+    if (el.getElementsByTagNameNS(W, 'sectPr').length) continue; // sektionsskift bevares altid
+    if (el.localName === 'p' || el.localName === 'tbl') ud.push(el);
   }
-  return ud;
+  // Sideskift bevares kun foran et nyt kapitel (Overskrift1/2).
+  const kapitel = !!naeste && /^Overskrift[12]$/.test(stil(naeste) ?? '');
+  const sideskift = (el: XElement) => Array.from({ length: el.getElementsByTagNameNS(W, 'br').length },
+    (_, i) => el.getElementsByTagNameNS(W, 'br')[i]).some((b) => b.getAttributeNS(W, 'type') === 'page');
+  return ud.filter((el) => !(kapitel && el.localName === 'p' && sideskift(el)));
 }
 
 /** Kort beskrivelse af skabelonindhold efter hvert felt, så agenten ved, hvad der står under teksten. */
@@ -177,20 +181,33 @@ function tabel(doc: Doc, rækker: string[][]) {
   const w = doc.createElementNS(W, 'w:tblW'); w.setAttributeNS(W, 'w:w', '5000'); w.setAttributeNS(W, 'w:type', 'pct'); pr.appendChild(w);
   tbl.appendChild(pr);
   const n = Math.max(...rækker.map((r) => r.length));
+  // Kolonnebredder efter indholdets længde (min. 8 tegn), samlet 9000 twips.
+  const laengde = Array.from({ length: n }, (_, c) => Math.max(9, ...rækker.map((r, ri) => Math.min(40, (r[c] ?? '').replace(/\*\*/g, '').length * (ri === 0 ? 1.2 : 1) + 2))));
+  const sum = laengde.reduce((a, b) => a + b, 0);
+  const bredder = laengde.map((l) => Math.round((9000 * l) / sum));
+  w.setAttributeNS(W, 'w:w', '9000'); w.setAttributeNS(W, 'w:type', 'dxa');
+  const layout = doc.createElementNS(W, 'w:tblLayout'); layout.setAttributeNS(W, 'w:type', 'fixed'); pr.appendChild(layout);
   const grid = doc.createElementNS(W, 'w:tblGrid');
-  for (let i = 0; i < n; i++) grid.appendChild(doc.createElementNS(W, 'w:gridCol'));
+  for (const b of bredder) { const g = doc.createElementNS(W, 'w:gridCol'); g.setAttributeNS(W, 'w:w', String(b)); grid.appendChild(g); }
   tbl.appendChild(grid);
   rækker.forEach((række, ri) => {
     const tr = doc.createElementNS(W, 'w:tr');
     if (ri === 0) { const trpr = doc.createElementNS(W, 'w:trPr'); trpr.appendChild(doc.createElementNS(W, 'w:tblHeader')); tr.appendChild(trpr); }
     for (let c = 0; c < n; c++) {
       const tc = doc.createElementNS(W, 'w:tc');
+      const tcpr = doc.createElementNS(W, 'w:tcPr');
+      const tcw = doc.createElementNS(W, 'w:tcW'); tcw.setAttributeNS(W, 'w:w', String(bredder[c])); tcw.setAttributeNS(W, 'w:type', 'dxa'); tcpr.appendChild(tcw);
       if (ri === 0) {
-        const tcpr = doc.createElementNS(W, 'w:tcPr'); const shd = doc.createElementNS(W, 'w:shd');
+        const shd = doc.createElementNS(W, 'w:shd');
         shd.setAttributeNS(W, 'w:val', 'clear'); shd.setAttributeNS(W, 'w:color', 'auto'); shd.setAttributeNS(W, 'w:fill', 'F2F2F2');
-        tcpr.appendChild(shd); tc.appendChild(tcpr);
+        tcpr.appendChild(shd);
       }
-      const p = pMedStil(doc, null, (ppr) => { const sp = doc.createElementNS(W, 'w:spacing'); sp.setAttributeNS(W, 'w:before', '40'); sp.setAttributeNS(W, 'w:after', '40'); ppr.appendChild(sp); });
+      tc.appendChild(tcpr);
+      const p = pMedStil(doc, null, (ppr) => {
+        const sp = doc.createElementNS(W, 'w:spacing'); sp.setAttributeNS(W, 'w:before', '40'); sp.setAttributeNS(W, 'w:after', '40'); ppr.appendChild(sp);
+        const ind = doc.createElementNS(W, 'w:ind'); ind.setAttributeNS(W, 'w:left', '0'); ind.setAttributeNS(W, 'w:right', '0'); ind.setAttributeNS(W, 'w:firstLine', '0'); ppr.appendChild(ind);
+        const jc = doc.createElementNS(W, 'w:jc'); jc.setAttributeNS(W, 'w:val', 'left'); ppr.appendChild(jc);
+      });
       runs(doc, p, række[c] ?? '', ri === 0);
       tc.appendChild(p); tr.appendChild(tc);
     }
