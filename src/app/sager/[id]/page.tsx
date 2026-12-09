@@ -29,6 +29,8 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
           <p className="muted" style={{ margin: '0 0 12px' }}>{[sag.sagsnummer, sag.adresse].filter(Boolean).join(' · ') || 'Udfyld stamdata til højre'}</p>
           <a className="btn" href={`/sager/${id}/dokumentfortegnelse`} style={{ marginBottom: 16, marginLeft: -12 }}
             title="Henter A0 Dokumentfortegnelse udfyldt med dokumenternes revisioner">Hent A0 Dokumentfortegnelse (Excel)</a>
+          <Link className="btn" href={`/sager/${id}/filer`} style={{ marginBottom: 16 }}
+            title="Viser sagens mappestruktur, uploadede filer og download af hele strukturen">Mapper og filer</Link>
           {(['A', 'B'] as const).map((serie) => (
             <div key={serie} style={{ marginBottom: 24 }}>
               <h2>{serie === 'A' ? 'A-serie — konstruktionsdokumentation' : 'B-serie — kontroldokumentation'}</h2>
