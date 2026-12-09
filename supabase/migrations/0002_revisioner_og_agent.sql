@@ -19,3 +19,6 @@ alter table public.agentnoegler enable row level security;
 grant select, insert, delete on public.agentnoegler to authenticated;
 create policy "egne nøgler" on public.agentnoegler for all to authenticated
   using (ejer = auth.uid()) with check (ejer = auth.uid());
+
+-- AI-agentens server-API (service role) skal kunne læse og skrive. Den filtrerer selv på ejer.
+grant select, insert, update, delete on public.sager, public.dokumentversioner, public.agentnoegler to service_role;
