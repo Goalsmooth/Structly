@@ -3,7 +3,6 @@ import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-export const PLADSHOLDER = 'Skriv';
 
 type Felt = { tag: string; el: XElement };
 

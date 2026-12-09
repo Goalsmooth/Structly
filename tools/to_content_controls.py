@@ -31,7 +31,10 @@ def merge_split(p):
 
 def mk_run(rpr, text):
     r = etree.Element(q("r"))
-    if rpr is not None: r.append(copy.deepcopy(rpr))
+    if rpr is not None:
+        rpr = copy.deepcopy(rpr)
+        for h in rpr.findall(q("highlight")): rpr.remove(h)  # felter skal ikke stå gult i det færdige dokument
+        r.append(rpr)
     t = etree.SubElement(r, q("t")); t.text = text
     t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
     return r

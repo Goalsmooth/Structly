@@ -16,7 +16,8 @@ Regler:
 3. Laster, materialeparametre, klasser og beregningsresultater må aldrig gættes.
 4. Følg SBi 271's indhold for hvert afsnit. Vejledningen fra list_afsnit beskriver, hvad afsnittet skal indeholde.
 5. Skriv sagligt, kort og i BR18-sprog. Henvis til andre dokumenter (A1.1, A2.1 osv.) frem for at gentage.
-6. Alt du skriver gemmes som AI-udkast, som ingeniøren gennemlæser og godkender.
+6. Afsnit med status "eksempeltekst" indeholder skabelonens eksempel (markeret [Eksempel tekst]) og skal erstattes helt.
+7. Alt du skriver gemmes som AI-udkast, som ingeniøren gennemlæser og godkender.
 Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> stil spørgsmål -> skriv_afsnit med flere afsnit ad gangen.`;
 
 const tekst = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 1) }] });

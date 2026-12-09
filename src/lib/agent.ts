@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
-import { laesAfsnit, skrivAfsnit, PLADSHOLDER } from '@/lib/docx-afsnit';
+import { laesAfsnit, skrivAfsnit } from '@/lib/docx-afsnit';
 
 export const hashNoegle = (n: string) => createHash('sha256').update(n).digest('hex');
 
@@ -85,7 +85,7 @@ export function agentApi(ejer: string, origin: string) {
       const tekster = await laesAfsnit(buf);
       return dok.afsnit.map((a) => {
         const t = tekster[a.tag] ?? '';
-        const status = t.startsWith(PLADSHOLDER) ? 'tom' : a.standardtekst ? 'standardtekst eller udfyldt' : 'udfyldt';
+        const status = !t ? 'tom' : /^\[\s*eksempel/i.test(t) ? 'eksempeltekst – skal erstattes' : 'udfyldt eller standardtekst';
         return { tag: a.tag, nr: a.nr, titel: a.titel, vejledning: a.vejledning || null, status, nuvaerende_tekst: t };
       });
     },

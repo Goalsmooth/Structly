@@ -11,7 +11,7 @@ import B221 from './skabeloner/B2.2.1.json';
 import B311 from './skabeloner/B3.1.1.json';
 import B3111 from './skabeloner/B3.1.1.1.json';
 
-export type Afsnit = { tag: string; nr: string; titel: string; vejledning: string; standardtekst: boolean };
+export type Afsnit = { tag: string; nr: string; titel: string; vejledning: string; har_tekst: boolean };
 
 export const DOKUMENTER = [
   { kode: 'A1.1', titel: 'Konstruktionsgrundlag', serie: 'A', afsnit: A11.afsnit },

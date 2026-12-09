@@ -1,7 +1,8 @@
 """Gør en AFM/SBi 271-skabelon klar til Structly.
 
-- Fjerner "[Eksempel tekst]"-afsnittenes eksempelindhold (tekst, lister, figurer). Tabeller beholdes.
-- Fjerner de skjulte SBi 271-vejledningsbokse (typografi Brdtekst2) og bruger deres tekst som synlig pladsholder.
+- Beholder skabelonens indhold (også eksempeltekst) og fjerner kun de gule SBi 271-vejledningsbokse (typografi Brdtekst2).
+  Vejledningen gemmes i manifestet, så AI-agenten kan bruge den.
+- Sætter indholdsfortegnelsen på en side for sig.
 - Pakker hvert afsnit, der skal skrives, ind i et blok-felt (w:sdt) med tag "afsnit:<nr>", så editor og AI-agent kan skrive i det.
 - Gør stamdatafelterne til tekstfelter (dato, revision, underskrifter), og erstatter IXXXX med {{Sagsnummer}}.
 - Skriver en manifest-JSON med afsnit, titel og vejledning.
@@ -85,42 +86,66 @@ def rens_body(body, kode):
             body.remove(b)
         els = [e for e in els if e not in bokse]
 
-        if eksempel:
-            tabeller = [i for i, e in enumerate(els) if e.tag == q("tbl")]
-            for i, e in enumerate(els):
-                if e.tag != q("p"):
-                    continue
-                s, t = stil(e), tekst(e)
-                naer_tabel = s == "Billedtekst" and any(abs(i - j) == 1 for j in tabeller) and not har_billede(e)
-                behold = naer_tabel or (s == "Listeafsnit" and a["titel"] in BEHOLD_LISTER)
-                if not behold:
-                    body.remove(e)
-            els = [e for e in els if e.getparent() is body]
-
-        # Den sammenhængende tekst lige efter overskriften bliver afsnittets felt
+        # Teksten fra overskriften frem til første tabel bliver afsnittets felt (uændret indhold)
         tekstblok = []
         for e in els:
-            if e.tag == q("p") and stil(e) not in ("Billedtekst",) and not har_billede(e) and stil(e) != "Listeafsnit":
-                if not tekst(e):
-                    continue
-                tekstblok.append(e)
-            else:
+            if e.tag != q("p"):
                 break
-        if not (eksempel or vejl or tekstblok):
+            tekstblok.append(e)
+        while tekstblok and not tekst(tekstblok[-1]) and not har_billede(tekstblok[-1]):
+            tekstblok.pop()  # tomme linjer før tabellen bliver stående
+        if not (vejl or any(tekst(e) or har_billede(e) for e in tekstblok)):
             continue  # overordnet overskrift uden egen tekst
         for e in tekstblok:
             body.remove(e)
         if not tekstblok:
-            p = etree.Element(q("p"))
-            p.append(run(f"Skriv: {vejl}" if vejl else f"Skriv afsnittet om {a['titel'].lower()}.", kursiv_graa=True))
-            tekstblok = [p]
-            udfyldt = False
-        else:
-            udfyldt = True
+            tekstblok = [etree.Element(q("p"))]
+        udfyldt = any(tekst(e) for e in tekstblok)
         tag = f"afsnit:{a['nr']}"
         a["h"].addnext(blokfelt(tag, f"{a['nr']} {a['titel']}", tekstblok))
-        manifest.append({"tag": tag, "nr": a["nr"], "titel": a["titel"], "vejledning": vejl, "standardtekst": udfyldt})
+        manifest.append({"tag": tag, "nr": a["nr"], "titel": a["titel"], "vejledning": vejl, "har_tekst": udfyldt})
     return manifest
+
+
+def sideskift_afsnit():
+    """Et lille afsnit, der kun indeholder et sideskift."""
+    p = etree.Element(q("p")); ppr = etree.SubElement(p, q("pPr"))
+    sp = etree.SubElement(ppr, q("spacing")); sp.set(q("before"), "0"); sp.set(q("after"), "0"); sp.set(q("line"), "20"); sp.set(q("lineRule"), "exact")
+    r = etree.SubElement(p, q("r")); etree.SubElement(r, q("br")).set(q("type"), "page")
+    return p
+
+
+def har_skift(el):
+    """Sideskift eller sektionsskift i elementet."""
+    return any(x.get(q("type")) == "page" for x in el.iter(q("br"))) or el.find(f".//{q('sectPr')}") is not None \
+        or el.find(f".//{q('pageBreakBefore')}") is not None
+
+
+def toc_paa_egen_side(body):
+    """Indholdsfortegnelsen på en side for sig: sideskift før og efter, hvis der ikke allerede er et."""
+    born = list(body)
+    start = None
+    for i, el in enumerate(born):
+        gal = el.find(f".//{q('docPartGallery')}")
+        instr = "".join(x.text or "" for x in el.iter(q("instrText")))
+        if (el.tag == q("sdt") and gal is not None and gal.get(q("val")) == "Table of Contents") or "TOC \\" in instr:
+            start = i
+            break
+    if start is None:
+        return
+    if start > 0 and tekst(born[start - 1]).lower().startswith("indholdsfortegnelse"):
+        start -= 1
+    # Før: kun hvis elementet lige før (forsidens sidste del) ikke allerede slutter med et skift
+    forrige = born[start - 1] if start > 0 else None
+    if forrige is not None and not har_skift(forrige) and not har_skift(born[start].find(f".//{q('p')}") if born[start].tag == q("sdt") else born[start]):
+        born[start].addprevious(sideskift_afsnit())
+    # Efter: før første overskrift efter indholdsfortegnelsen
+    for j in range(start + 1, len(born)):
+        el = born[j]
+        if el.tag == q("p") and stil(el) in OVERSKRIFT and tekst(el):
+            if not any(har_skift(e) for e in born[start + 1:j]) and not har_skift(el):
+                el.addprevious(sideskift_afsnit())
+            break
 
 
 def stamfelter(root):
@@ -159,6 +184,7 @@ def main(src, dst, manifest_ud, kode):
             root = etree.fromstring(data)
             if item.filename == "word/document.xml":
                 manifest = rens_body(root.find(q("body")), kode)
+                toc_paa_egen_side(root.find(q("body")))
             stamfelter(root)
             data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
         zout.writestr(item, data)

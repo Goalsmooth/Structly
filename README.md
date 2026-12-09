@@ -34,7 +34,7 @@ SuperDoc (AGPL) + `@superdoc/docx-engine` (proprietær). Gratis til udvikling og
 - Kræver `SUPABASE_SERVICE_ROLE_KEY` som hemmelig miljøvariabel i Vercel.
 
 ## Skabeloner (fase 2)
-Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (fjerner eksempeltekst, gør SBi 271-vejledningen til synlig pladsholder, laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
+Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (beholder indholdet, fjerner kun de gule SBi 271-vejledningsbokse, sætter indholdsfortegnelsen på egen side og laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
 
 ## Mangler (næste faser)
 - CC beregnes automatisk: grænseværdier fra DS/INF 1990:2024, tabel 2 skal indtastes i `src/lib/klassifikation.ts`
