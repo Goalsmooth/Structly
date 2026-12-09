@@ -1,0 +1,327 @@
+{
+ "kode": "A1.1",
+ "afsnit": [
+  {
+   "tag": "afsnit:1.1",
+   "nr": "1.1",
+   "titel": "Bygværkets art og anvendelse",
+   "vejledning": "Bygværkets art, omfang og anvendelse beskrives, og det angives, hvilke brugerfunktioner bygværket skal indeholde på kort og langt sigt. Hensigten er at give en generel forståelse af, hvilke krav brugen af bygværket stiller til ydeevnen, at give et overblik over bygværket samt give en Introduktion til formålet med bygværket. Det beskrives, om der er tale om el nybyggeri, en tilbygning, en ombygning, en renovering eller kombinationer heraf.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:1.2",
+   "nr": "1.2",
+   "titel": "Konstruktioners art og opbygning",
+   "vejledning": "De bærende konstruktioners art og opbygning beskrives overordnet. Beskrivelsen bør indeholde fornødne illustrationer og figurer, så form, opbygning og materialer er tydeliggjort. Hensigten er at give en generel forståelse af konstruktionernes art og af, hvordan konstruktionerne er opbygget og funderet.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:1.3",
+   "nr": "1.3",
+   "titel": "Konstruktionsafsnit",
+   "vejledning": "Bygværkets inddeling i konstruktionsafsnit angives. Der bør indgå fornødne illustrationer og figurer, så form, opbygning og materialer af de enkelte konstruktionsafsnit er tydelig gjort. Grænseflader mellem konstruktionsafsnit defineres og beskrives inklusive angivelse af punkter, der kræver særlig opmærksomhed. For hvert konstruktionsafsnit listes i fornødent omfang indgående konstruktionsdele med reference til modeller og tegninger, hvori de er vist. Hensigten er at give en specifik forståelse af de enkelte konstruktionsafsnits opbygning og afgrænsning.",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:1.4",
+   "nr": "1.4",
+   "titel": "Udførelse",
+   "vejledning": "Væsentlige gennemgående principper for udførelse og montage beskrives, hvis det har betydning for forståelse og beregning af de bærende konstruktioner. Det kan fx være montagerækkefølge, montagesamlinger, insitu-støbt eller præfabrikeret. Væsentlige tolerancer for konstruktionsdeles dimensioner, planhed og montage behandles og beskrives. Hensigten er, at principper og rammer for udførelsen er kendte og kan indgå som forudsætninger for udarbejdelse af den statiske dokumentation i øvrigt.",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:1.5",
+   "nr": "1.5",
+   "titel": "Beskrivelser, modeller og tegninger",
+   "vejledning": "Beskrivelse, modeller og tegningerDet angives, hvordan konstruktionerne er repræsenteret i arbejdsbeskrivelser, konstruktionstegninger og modeller. Omfang af konstruktionstegninger og modeller beskrives. For digitale bygningsmodeller og fagmodeller angives arten af informationer, der indgår. Tegningslister og modelbeskrivelser vedlægges som bilag.",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:2.1",
+   "nr": "2.1",
+   "titel": "Normer og standarder",
+   "vejledning": "Der opstilles en liste over de konstruktionsnormer og standarder, som anvendes ved projekteringen. For hver norm og standard angives version, udgave, udgivelsesår eller lignende, så referencen er entydig. For store projekter kan det af hensyn til koordineringen være hensigtsmæssigt at liste de enheder og den nomenklatur, fx SI-enheder, der anvendes ved projekteringen, se fx DS-håndbog 132 (Dansk Standard, 2012a). Ved ombygning, renovering eller ny anvendelse af eksisterende konstruktioner anføres de konstruktionsnormer og standarder, som lægges til grund for projekteringen og den statiske dokumentation,",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:2.2",
+   "nr": "2.2",
+   "titel": "Konsekvensklasser og konstruktionsklasser",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:2.3",
+   "nr": "2.3",
+   "titel": "Sikkerhed",
+   "vejledning": "Det specificeres i henhold til de anførte normer og standarder, hvilke klasser, bygværket, konstruktionsafsnittene eller konstruktionsdelene henregnes til, fx geotekniske kategorier, miljøklasser og udførelsesklasser. Desuden anføres eventuelle særlige sikkerhedskrav eller analyser af sikkerheden, som måtte være påkrævet på grund af bygværkets karakter, jf. Eurocode 0, Anneks B (Dansk Standard, 2007a). Det kan fx være fastsættelse af et højere sikkerhedsindeks end krævet i normer eller fordi, der optræder særlige risikofyldte lasttilfælde eller ukendte svigtscenarier, som kræver særlige pålidelighedsanalyser for konstruktionen. Et eksempel kan være fastlæggelse af en eksisterende konstruktions bæreevne med henblik på opgradering ved ombygning, tilbygning eller ny anvendelse for bygværket. SBi-anvisning 251, Vurdering af eksisterende konstruktioners bæreevne (Pedersen, 2015) angiver metoder til vurdering af sikkerheden i sådanne situationer. Normer vil almindeligvis være konservative i den henseende; se fx RILEM-rapporten, Probabilistic Assessment of Existing Structures (Diamantidis, 2001). Hvis der stilles krav om dokumentation af konstruktionernes ydeevne gennem forsøg, beskrives disse i henhold til Eurocode 0, Anneks C og D (Dansk Standard, 2007a).",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:2.4",
+   "nr": "2.4",
+   "titel": "IKT-værktøjer",
+   "vejledning": "Der redegøres for IKT-værktøjer anvendt ved udarbejdelsen af den statiske dokumentation. Redegørelsen omfatter IKT-værktøjer for tegning, modellering, simulering, beregning og datahåndtering, hvis digitale data herfra lægges til grund for eller indgår i den statiske dokumentation. Redegørelsen indeholder oplysninger om de anvendte programmers: Producent, navn, version, moduler og eventuelle systemforudsætninger, fx operativsystem og kildefortolker. Forudsætninger og begrænsninger for anvendelsen, fx forudsætninger om arbejdskurve for konstruktionsmaterialer eller modelleringstekniske begrænsninger. Beregningsmetoder og anvendte formler, fx med reference til relevant litteratur og anvendte konstruktionsnormer og standarder. Hvis redegørelsen omfatter programtekniske detaljer kan disse med fordel placeres i et bilag. Hensigten er at sikre forståelse for programmernes virkemåde og kvalitet, beregningsresultaters retvisning og nøjagtighed samt gøre det muligt at genskabe modeller og beregninger, herunder at tredjemand kan vurdere resultater ud fra egne beregninger. Oplysningerne vil ofte lette samarbejde og dataudveksling mellem projekterende.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:2.5",
+   "nr": "2.5",
+   "titel": "Referencer",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.1",
+   "nr": "3.1",
+   "titel": "Grunden og lokale forhold",
+   "vejledning": "Grunden og dens byggetekniske forhold beskrives, dvs. koter, bygningens placering på grunden, kendte jordledninger og andre forhold, der kan have betydning for de geotekniske forhold, konstruktionernes sikkerhed og stivhed, konstruktionernes opbygning m.m. Desuden angives lokale og eventuelt planlagte fremtidige forhold på tilgrænsende grunde, som kan have betydning for vurdering af laster, fundering, udførelse m.m., fx vind- og snelaster.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.2",
+   "nr": "3.2",
+   "titel": "Geotekniske forhold",
+   "vejledning": "Grundens forhold, funderingsforhold, grundvandsforhold, vandstrømninger m.m. beskrives med henvisning til blandt andet den geotekniske projekteringsrapport, der vedlægges som bilag. Eventuelle randbetingelser for funderingen beskrives; fx områder af grunden, hvor direkte fundering ikke kan ske, eller oplysninger om begrænsninger i ramning af pæle. Hensigten med afsnittet er at oplyse om alle de forhold i grunden, som kan have geoteknisk betydning for bygværket og for forholdene under udførelsen.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.3",
+   "nr": "3.3",
+   "titel": "Klima- og miljøtekniske forhold",
+   "vejledning": "Klima- og miljøtekniske forhold på grunden beskrives i den udstrækning, de kan have betydning for funderingen, holdbarhed m.m. Det kan fx være særlige forureningsforhold eller miljømæssigt aggressive grundforhold, som kan have betydning for konstruktionernes holdbarhed, fx stort saltindhold. Miljøtekniske rapporter fra forundersøgelser og lignende bilægges.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.4",
+   "nr": "3.4",
+   "titel": "Eksisterende konstruktioner",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.5",
+   "nr": "3.5",
+   "titel": "Tilstødende eksisterende bygværker",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:3.6",
+   "nr": "3.6",
+   "titel": "Tilstødende påtænkte bygværker",
+   "vejledning": "Ved nybygning eller ombygning nær påtænkte, senere tilkommende og tilstødende bygværker beskrives disse påtænkte bygværkers senere indflydelse på bygværket såvel midlertidigt som permanent. Redegørelsen baseres på planlagte forhold, som de fremgår af vedtagne lokalplaner, bebyggelsesplaner, andre igangværende byggeprojekter eller lignende, og kan fx omfatte udgravning, jordtryk, pæleramning, vindforhold, last fra nærliggende kørselsarealer eller sneophobning.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.1",
+   "nr": "4.1",
+   "titel": "Statisk virkemåde",
+   "vejledning": "Der redegøres for konstruktionernes statiske virkemåde, og eventuelle forudsætninger for virkemåden anføres. De anvendte statiske systemer og modeller beskrives og skitseres, og deres sammenhæng med bygværket angives entydigt, fx ved reference til et system af modullinjer eller et koordinatsystem. Redegørelsen beskriver principperne for lastnedføringen gennem konstruktionerne, inklusiv fundamenter, for både lodrette og vandrette laster. Der redegøres for, hvordan det statiske system er rumligt stabilt, og med hvilke konstruktionsdele stabiliteten tilvejebringes. Desuden redegøres for, hvordan tvangsdeformationer håndteres, fx ved opdeling i dilatationsafsnit. Hensigten er at give en forståelse af og et overblik over den statiske virkemåde, samt af hvordan kræfter føres gennem konstruktionerne. Egentlige statiske beregninger placeres i A2. Statiske Beregninger. Der redegøres for de valgte funderingsprincipper, fx direkte fundering, pælefundering og kraftoverførelse i samlinger, specielt mellem konstruktionsafsnit. For anvendelse af IKT-beregningsmodeller suppleres ovennævnte beskrivelse af den statiske virkemåde med en redegørelse for IKT-beregningsmodellens statiske virkemåde. Formålet er at beskrive transformationen af den oven for beskrevne statiske virkemåde til IKT-beregningsmodellens statiske model, herunder hvordan tekniske forhold for den statiske virkemåde håndteres i IKT-beregningsmodellen. Afvigelser og tilnærmelser beskrives. For anvendelse af IKT-beregningsmodeller angives desuden krav til verifikation af beregninger, således at det er klart, at IKT-værktøj og IKT-model er egnet til formålet, se afsnit 2.3.4, Generelt om A2. Statiske Beregninger.",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.1.1",
+   "nr": "4.1.1",
+   "titel": "Lodret last",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.1.2",
+   "nr": "4.1.2",
+   "titel": "Vandret last",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.2",
+   "nr": "4.2",
+   "titel": "Anvendelseskrav",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:4.3",
+   "nr": "4.3",
+   "titel": "Funktionskrav",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:4.4",
+   "nr": "4.4",
+   "titel": "Robusthed",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.5",
+   "nr": "4.5",
+   "titel": "Levetid",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:4.6",
+   "nr": "4.6",
+   "titel": "Brand",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:4.7",
+   "nr": "4.7",
+   "titel": "Udførelse",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:4.8",
+   "nr": "4.8",
+   "titel": "Drift og vedligehold",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:5.1",
+   "nr": "5.1",
+   "titel": "Grund og jord",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:5.2",
+   "nr": "5.2",
+   "titel": "Betonkonstruktioner",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:5.3",
+   "nr": "5.3",
+   "titel": "Stålkonstruktioner",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:5.4",
+   "nr": "5.4",
+   "titel": "Trækonstruktioner",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:5.5.1",
+   "nr": "5.5.1",
+   "titel": "Eksisterende murværk",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:5.5.2",
+   "nr": "5.5.2",
+   "titel": "Nyt murværk",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:5.6",
+   "nr": "5.6",
+   "titel": "Porebeton",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:6",
+   "nr": "6",
+   "titel": "Laster",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.1",
+   "nr": "6.1",
+   "titel": "Lastkombinationer",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.2",
+   "nr": "6.2",
+   "titel": "Lasttilfælde",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.3",
+   "nr": "6.3",
+   "titel": "Permanente laster",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.4",
+   "nr": "6.4",
+   "titel": "Nyttelaster",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.5.1",
+   "nr": "6.5.1",
+   "titel": "Snelast",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.5.2",
+   "nr": "6.5.2",
+   "titel": "Vindlast",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:6.6",
+   "nr": "6.6",
+   "titel": "Geometriske imperfektioner",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.7",
+   "nr": "6.7",
+   "titel": "Ulykkeslaster",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:6.8",
+   "nr": "6.8",
+   "titel": "Seismisk last",
+   "vejledning": "",
+   "standardtekst": true
+  },
+  {
+   "tag": "afsnit:6.9",
+   "nr": "6.9",
+   "titel": "Midlertidige laster",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:6.10",
+   "nr": "6.10",
+   "titel": "Andre laster",
+   "vejledning": "",
+   "standardtekst": false
+  },
+  {
+   "tag": "afsnit:7",
+   "nr": "7",
+   "titel": "Fortegnelse",
+   "vejledning": "Bilag til A1. Konstruktionsgrundlag vil almindeligvis omfatte: Tegningsfortegnelser. Lastspecifikationer, -planer og –beskrivelser. Fortegnelse over digitale modeller. Fortegnelse og redegørelse over IKT-værktøjer. Geoteknisk projekteringsrapport, jf. Eurocode 7 (Dansk Standard, 2007c & 2011b). Indledende vurdering af eksisterende konstruktioner (eventuelt). Forundersøgelser eksisterende konstruktioner (eventuelt). Brandstrategirapport og tilhørende brandplaner. Referencelister. Derudover kan andre relevante dokumenter bilægges A1. Konstruktionsgrundlag, fx: Modul/koordinatsystem, oversigt. Bygningstegninger. Miljøtekniske forundersøgelsesrapporter. Rapporter fra lastmålinger, fx vindrapporter. Materiale- og konstruktionsdelsbeskrivelser fra leverandører. Beskrivelse af udførelsesmetode. Bilag til A1. Konstruktionsgrundlag opdateres ved væsentlige ændringer.",
+   "standardtekst": true
+  }
+ ]
+}

@@ -1,0 +1,171 @@
+"""Gør en AFM/SBi 271-skabelon klar til Structly.
+
+- Fjerner "[Eksempel tekst]"-afsnittenes eksempelindhold (tekst, lister, figurer). Tabeller beholdes.
+- Fjerner de skjulte SBi 271-vejledningsbokse (typografi Brdtekst2) og bruger deres tekst som synlig pladsholder.
+- Pakker hvert afsnit, der skal skrives, ind i et blok-felt (w:sdt) med tag "afsnit:<nr>", så editor og AI-agent kan skrive i det.
+- Gør stamdatafelterne til tekstfelter (dato, revision, underskrifter), og erstatter IXXXX med {{Sagsnummer}}.
+- Skriver en manifest-JSON med afsnit, titel og vejledning.
+
+Brug: python rens_skabelon.py ind.docx ud.docx manifest.json KODE
+"""
+import copy, itertools, json, re, sys, zipfile
+from lxml import etree
+
+W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+q = lambda t: f"{{{W}}}{t}"
+XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
+EKS = re.compile(r"^\[\s*eksempel\s*tekst\s*\]$", re.I)
+OVERSKRIFT = {"Overskrift2": 1, "Overskrift3": 2, "Overskrift4": 3}
+BEHOLD_LISTER = {"Referencer"}  # firmastandard, ikke eksempel
+IDS = itertools.count(92000001)
+STAMFELTER = {"Underskrift_Udført_af": "Placeholder_1", "Underskrift_Kontrolleret_af": "Placeholder_2", "Underskrift_Godkendt_af": "Placeholder_3"}
+
+
+def tekst(el):
+    return "".join(t.text or "" for t in el.iter(q("t"))).strip()
+
+
+def stil(p):
+    s = p.find(f"{q('pPr')}/{q('pStyle')}")
+    return s.get(q("val")) if s is not None else ""
+
+
+def har_billede(el):
+    return el.find(f".//{q('drawing')}") is not None or el.find(f".//{q('pict')}") is not None
+
+
+def run(txt, kursiv_graa=False):
+    r = etree.Element(q("r"))
+    if kursiv_graa:
+        rpr = etree.SubElement(r, q("rPr"))
+        etree.SubElement(rpr, q("i"))
+        etree.SubElement(rpr, q("color")).set(q("val"), "7F7F7F")
+    t = etree.SubElement(r, q("t")); t.text = txt; t.set(XML_SPACE, "preserve")
+    return r
+
+
+def blokfelt(tag, alias, indhold):
+    sdt = etree.Element(q("sdt")); pr = etree.SubElement(sdt, q("sdtPr"))
+    etree.SubElement(pr, q("alias")).set(q("val"), alias[:60])
+    etree.SubElement(pr, q("tag")).set(q("val"), tag)
+    etree.SubElement(pr, q("id")).set(q("val"), str(next(IDS)))
+    c = etree.SubElement(sdt, q("sdtContent"))
+    for p in indhold: c.append(p)
+    return sdt
+
+
+def vejledning_tekst(boks_tekster, titel):
+    t = " ".join(boks_tekster).strip()
+    if t.lower().startswith(titel.lower()):
+        t = t[len(titel):].strip()
+    return re.sub(r"\s+", " ", t)
+
+
+def rens_body(body, kode):
+    nr, manifest = [0, 0, 0], []
+    born = list(body)
+    # Del body i afsnit: overskrift + elementer indtil næste overskrift
+    afsnit, aktuel = [], None
+    for el in born:
+        if el.tag == q("p") and stil(el) in OVERSKRIFT and tekst(el) and not tekst(el).startswith("Filnavn"):
+            niv = OVERSKRIFT[stil(el)]
+            nr[niv - 1] += 1
+            for i in range(niv, 3): nr[i] = 0
+            aktuel = {"h": el, "titel": tekst(el), "nr": ".".join(str(n) for n in nr[:niv]), "els": []}
+            afsnit.append(aktuel)
+        elif aktuel is not None and el.tag != q("sectPr"):
+            aktuel["els"].append(el)
+
+    for a in afsnit:
+        els = a["els"]
+        eksempel = any(e.tag == q("p") and EKS.match(tekst(e)) for e in els)
+        bokse = [e for e in els if e.tag == q("p") and stil(e) == "Brdtekst2"]
+        vejl = vejledning_tekst([tekst(b) for b in bokse], a["titel"])
+        for b in bokse:
+            body.remove(b)
+        els = [e for e in els if e not in bokse]
+
+        if eksempel:
+            tabeller = [i for i, e in enumerate(els) if e.tag == q("tbl")]
+            for i, e in enumerate(els):
+                if e.tag != q("p"):
+                    continue
+                s, t = stil(e), tekst(e)
+                naer_tabel = s == "Billedtekst" and any(abs(i - j) == 1 for j in tabeller) and not har_billede(e)
+                behold = naer_tabel or (s == "Listeafsnit" and a["titel"] in BEHOLD_LISTER)
+                if not behold:
+                    body.remove(e)
+            els = [e for e in els if e.getparent() is body]
+
+        # Den sammenhængende tekst lige efter overskriften bliver afsnittets felt
+        tekstblok = []
+        for e in els:
+            if e.tag == q("p") and stil(e) not in ("Billedtekst",) and not har_billede(e) and stil(e) != "Listeafsnit":
+                if not tekst(e):
+                    continue
+                tekstblok.append(e)
+            else:
+                break
+        if not (eksempel or vejl or tekstblok):
+            continue  # overordnet overskrift uden egen tekst
+        for e in tekstblok:
+            body.remove(e)
+        if not tekstblok:
+            p = etree.Element(q("p"))
+            p.append(run(f"Skriv: {vejl}" if vejl else f"Skriv afsnittet om {a['titel'].lower()}.", kursiv_graa=True))
+            tekstblok = [p]
+            udfyldt = False
+        else:
+            udfyldt = True
+        tag = f"afsnit:{a['nr']}"
+        a["h"].addnext(blokfelt(tag, f"{a['nr']} {a['titel']}", tekstblok))
+        manifest.append({"tag": tag, "nr": a["nr"], "titel": a["titel"], "vejledning": vejl, "standardtekst": udfyldt})
+    return manifest
+
+
+def stamfelter(root):
+    for sdt in root.iter(q("sdt")):
+        pr = sdt.find(q("sdtPr"))
+        tag_el = pr.find(q("tag"))
+        tag = tag_el.get(q("val")) if tag_el is not None else None
+        # dato/dropdown -> almindeligt tekstfelt
+        for t in ("date", "dropDownList", "comboBox"):
+            el = pr.find(q(t))
+            if el is not None:
+                pr.remove(el)
+                etree.SubElement(pr, q("text"))
+                if tag is None and t == "date":
+                    for nm, v in (("alias", "Revisionsdato"), ("tag", "Revisionsdato")):
+                        etree.SubElement(pr, q(nm)).set(q("val"), v)
+        if tag in STAMFELTER:
+            tag_el.set(q("val"), STAMFELTER[tag])
+            for t in ("richText",):
+                el = pr.find(q(t))
+                if el is not None: pr.remove(el)
+            if pr.find(q("text")) is None:
+                etree.SubElement(pr, q("text"))
+    for t in root.iter(q("t")):
+        if t.text and "IXXXX" in t.text:
+            t.text = t.text.replace("IXXXX", "I{{Sagsnummer}}")
+
+
+def main(src, dst, manifest_ud, kode):
+    zin = zipfile.ZipFile(src)
+    zout = zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED)
+    manifest = []
+    for item in zin.infolist():
+        data = zin.read(item.filename)
+        if re.match(r"word/(document|header\d*|footer\d*)\.xml$", item.filename):
+            root = etree.fromstring(data)
+            if item.filename == "word/document.xml":
+                manifest = rens_body(root.find(q("body")), kode)
+            stamfelter(root)
+            data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        zout.writestr(item, data)
+    zout.close()
+    json.dump({"kode": kode, "afsnit": manifest}, open(manifest_ud, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print(f"{kode}: {len(manifest)} afsnit")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:5])

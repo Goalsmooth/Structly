@@ -10,13 +10,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.120.0",
+    "@xmldom/xmldom": "^0.9.12",
+    "exceljs": "^4.4.0",
     "geist": "1.9.2",
+    "jszip": "^3.10.1",
     "next": "15.5.29",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "superdoc": "2.39.0"
+    "server-only": "^0.0.1",
+    "superdoc": "2.39.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.10.2",

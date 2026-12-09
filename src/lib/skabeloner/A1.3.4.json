@@ -1,0 +1,12 @@
+{
+ "kode": "A1.3.4",
+ "afsnit": [
+  {
+   "tag": "afsnit:1",
+   "nr": "1",
+   "titel": "Formålet med bilaget",
+   "vejledning": "",
+   "standardtekst": true
+  }
+ ]
+}

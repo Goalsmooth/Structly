@@ -27,6 +27,15 @@ Felter: Sagsnavn, Sagsnummer, Adresse, Matrikel, Dato, CC, KK, EXC, AA, A–D, P
 ## Licens på editoren
 SuperDoc (AGPL) + `@superdoc/docx-engine` (proprietær). Gratis til udvikling og test. Produktion/kommerciel brug kræver SuperDoc Business-licens. Editoren er pakket ind i `src/components/DocEditor.tsx`, så den kan udskiftes.
 
+## AI-agent (MCP)
+- Endpoint: `/api/mcp` (Streamable HTTP). Adgang med agentnøgle fra siden "AI-agent" (Bearer-header eller `?key=`).
+- Værktøjer: list_sager, opret_sag, hent_sag, opdater_stamdata, list_afsnit, skriv_afsnit.
+- Alt agenten skriver gemmes som ny version med `kilde = 'ai'` og vises som AI-udkast i editoren.
+- Kræver `SUPABASE_SERVICE_ROLE_KEY` som hemmelig miljøvariabel i Vercel.
+
+## Skabeloner (fase 2)
+Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (fjerner eksempeltekst, gør SBi 271-vejledningen til synlig pladsholder, laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
+
 ## Mangler (næste faser)
 - CC beregnes automatisk: grænseværdier fra DS/INF 1990:2024, tabel 2 skal indtastes i `src/lib/klassifikation.ts`
 - PDF/A via Gotenberg (LibreOffice) på egen server

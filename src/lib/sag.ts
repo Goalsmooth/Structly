@@ -21,14 +21,14 @@ export type Sag = {
   certificeret_virksomhed: string | null;
 };
 
-const datoDK = (iso: string) => {
+export const datoDK = (iso: string) => {
   const [y, m, d] = iso.split('-');
   return `${d}-${m}-${y}`;
 };
 const tal = (v: number | null) => (v == null ? '–' : new Intl.NumberFormat('da-DK').format(v));
 
 /** Værdier til skabelonernes felter (indholdskontroller med tag = nøglen). */
-export function feltvaerdier(s: Sag): Record<string, string> {
+export function feltvaerdier(s: Sag, rev?: { revision: string | null; revisionsdato: string | null }): Record<string, string> {
   const v = (x: string | null) => x?.trim() || '–';
   return {
     Sagsnavn: v(s.navn),
@@ -36,6 +36,8 @@ export function feltvaerdier(s: Sag): Record<string, string> {
     Adresse: v(s.adresse),
     Matrikel: v(s.matrikel),
     Dato: datoDK(s.dato),
+    Revision: rev?.revision ?? '-',
+    Revisionsdato: rev?.revisionsdato ? datoDK(rev.revisionsdato) : '-',
     CC: v(s.cc),
     KK: v(s.kk),
     EXC: v(s.exc),

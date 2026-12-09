@@ -1,0 +1,12 @@
+{
+ "kode": "A4.1",
+ "afsnit": [
+  {
+   "tag": "afsnit:1",
+   "nr": "1",
+   "titel": "Generelt",
+   "vejledning": "",
+   "standardtekst": true
+  }
+ ]
+}
