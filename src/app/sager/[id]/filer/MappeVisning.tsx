@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import JSZip from 'jszip';
 import { supabaseBrowser } from '@/lib/supabase/client';
@@ -21,8 +21,6 @@ export function MappeVisning({ sag, versioner, uploads }: { sag: Sag; versioner:
   const [status, setStatus] = useState('');
   const [arbejder, setArbejder] = useState(false);
   const [slet, setSlet] = useState<string | null>(null);
-  const filvalg = useRef<HTMLInputElement>(null);
-  const [maal, setMaal] = useState('');
   const sb = supabaseBrowser();
 
   const seneste = (kode: string) => versioner.find((v) => v.kode === kode);
@@ -30,7 +28,7 @@ export function MappeVisning({ sag, versioner, uploads }: { sag: Sag; versioner:
   const navnPaa = (kode: string) => (kode === 'A0' ? filnavn(sag.sagsnummer, 'A0', 'Dokumentfortegnelse') + '.xlsx'
     : filnavn(sag.sagsnummer, kode, findDokument(kode)!.titel) + '.docx');
 
-  async function upload(filer: FileList | null) {
+  async function upload(maal: string, filer: FileList | null) {
     if (!filer?.length) return;
     setArbejder(true); setStatus(`Uploader ${filer.length} fil(er)…`);
     for (const f of Array.from(filer)) {
@@ -117,8 +115,11 @@ export function MappeVisning({ sag, versioner, uploads }: { sag: Sag; versioner:
   ));
 
   const uploadKnap = (mappe: string) => (
-    <button className="btn" disabled={arbejder} onClick={() => { setMaal(mappe); filvalg.current?.click(); }}
-      title={`Uploader filer til ${mappe}`}>Upload fil</button>
+    <label className="btn" aria-disabled={arbejder} title={`Uploader filer til ${mappe}`} style={{ cursor: 'pointer' }}>
+      Upload fil
+      <input type="file" multiple hidden disabled={arbejder} aria-label={`Vælg filer til ${mappe}`}
+        onChange={(e) => { upload(mappe, e.target.files); e.target.value = ''; }} />
+    </label>
   );
 
   return (
@@ -132,7 +133,6 @@ export function MappeVisning({ sag, versioner, uploads }: { sag: Sag; versioner:
       <p className="muted" style={{ margin: 0 }}>
         Dokumenterne ligger automatisk i deres mappe med opdaterede stamdata. Udgivne revisioner kopieres til X1 - Aflevering.
       </p>
-      <input ref={filvalg} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
 
       <div className="card" style={{ padding: 0 }}>
         {MAPPER.map((m) => (
