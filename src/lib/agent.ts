@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
-import { figurFiler, laesAfsnit, skrivAfsnit } from '@/lib/docx-afsnit';
+import { figurFiler, laesAfsnit, skabelonEfter, skrivAfsnit } from '@/lib/docx-afsnit';
 import { ALLE_MAPPER, kodNavn, uploadMappe } from '@/lib/mappestruktur';
 
 export const hashNoegle = (n: string) => createHash('sha256').update(n).digest('hex');
@@ -102,19 +102,22 @@ export function agentApi(ejer: string, origin: string) {
       if (!dok) throw new Error(`Ukendt dokument ${kode}. Gyldige: ${DOKUMENTER.map((d) => d.kode).join(', ')}`);
       const { buf } = await docx(sagId, kode);
       const tekster = await laesAfsnit(buf);
+      const efter = await skabelonEfter(buf);
       return dok.afsnit.map((a) => {
         const t = tekster[a.tag] ?? '';
         const status = !t ? 'tom' : /^\[\s*eksempel/i.test(t) ? 'eksempeltekst – skal erstattes' : 'udfyldt eller standardtekst';
-        return { tag: a.tag, nr: a.nr, titel: a.titel, vejledning: a.vejledning || null, status, nuvaerende_tekst: t };
+        return { tag: a.tag, nr: a.nr, titel: a.titel, vejledning: a.vejledning || null, status, nuvaerende_tekst: t,
+          skabelonindhold_efter_teksten: efter[a.tag]?.length ? efter[a.tag] : undefined };
       });
     },
 
-    async skrivAfsnit(sagId: string, kode: string, afsnit: { tag: string; tekst: string }[], note?: string) {
+    async skrivAfsnit(sagId: string, kode: string, afsnit: { tag: string; tekst: string; hele_afsnittet?: boolean }[], note?: string) {
       await sag(sagId);
       if (!findDokument(kode)) throw new Error(`Ukendt dokument ${kode}.`);
       const { buf, version } = await docx(sagId, kode);
       const billeder = await figurer(sagId, afsnit.flatMap((a) => figurFiler(a.tekst)));
-      const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder);
+      const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder,
+        afsnit.filter((a) => a.hele_afsnittet).map((a) => a.tag));
       if (ukendte.length) throw new Error(`Ukendte afsnit: ${ukendte.join(', ')}. Brug list_afsnit for gyldige tags.`);
       const nyVersion = version + 1;
       const sti = `${sagId}/${kode}/v${nyVersion}.docx`;

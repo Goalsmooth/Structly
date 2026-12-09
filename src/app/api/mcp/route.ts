@@ -47,11 +47,11 @@ function server(ejer: string, origin: string) {
     inputSchema: { sag_id: z.string().uuid(), dokument: z.enum(koder) },
   }, kald((a) => api.listAfsnit(a.sag_id, a.dokument)));
   s.registerTool('skriv_afsnit', {
-    description: 'Skriver tekst i et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Tekst: almindelige afsnit adskilt af linjeskift; linjer der starter med "- " bliver punkter. Brug [Mangler: ...] for oplysninger, du ikke har. En linje [figur: filnavn.png | Figur 1: tekst] indsætter en PNG, som ligger i sagens mapper (\"Mapper og filer\"), med billedtekst.',
+    description: 'Skriver tekst i et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Tekst: almindelige afsnit adskilt af linjeskift; linjer der starter med "- " bliver punkter. Brug [Mangler: ...] for oplysninger, du ikke har. Formatering: \"## Titel\" giver en nummereret underoverskrift (\"###\" et niveau dybere, \"####\" en unummereret), **tekst** bliver fed, linjer \"| a | b |\" bliver en tabel (første række er overskrift; en linje \"Tabel x.y: …\" lige før bliver tabeltekst), og [figur: filnavn.png | Figur 1: tekst] indsætter en PNG fra sagens mapper. Brug ikke ## i et afsnit, der har underafsnit (fx 4.1). hele_afsnittet: true fjerner også skabelonens tabeller og eksempeltekst under feltet (se skabelonindhold_efter_teksten i list_afsnit).',
     inputSchema: {
       sag_id: z.string().uuid(),
       dokument: z.enum(koder),
-      afsnit: z.array(z.object({ tag: z.string().startsWith('afsnit:'), tekst: z.string().min(1) })).min(1),
+      afsnit: z.array(z.object({ tag: z.string().startsWith('afsnit:'), tekst: z.string().min(1), hele_afsnittet: z.boolean().optional() })).min(1),
       note: z.string().optional(),
     },
   }, kald((a) => api.skrivAfsnit(a.sag_id, a.dokument, a.afsnit, a.note)));
