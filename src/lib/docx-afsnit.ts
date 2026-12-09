@@ -84,6 +84,7 @@ function tekstAf(sdt: XElement): string {
     const ufed = el.getElementsByTagNameNS(W, 'keepNext').length > 0 && /^\*\*[^*]+\*\*$/.test(t);
     if (niveau) linjer.push(`${'#'.repeat(Math.max(1, Number(niveau) - afsnitNiveau(sdt)) + 1)} ${t}`);
     else if (ufed) linjer.push(`#### ${t.slice(2, -2)}`);
+    else if (stil(el) === 'Listeafsnit') linjer.push(`- ${t.replace(/^[-•–]\s*/, '')}`);
     else linjer.push(t);
     forrige = el;
   }
@@ -126,6 +127,17 @@ export async function laesAfsnit(buf: ArrayBuffer | Uint8Array): Promise<Record<
 
 type Doc = ReturnType<DOMParser['parseFromString']>;
 
+// Skabelonernes brødtekst er indrykket 2 cm (Normal: w:ind left=1134). Alt, vi skriver, flugter med den.
+const BRØD = 1134;
+const TABELBREDDE = 11906 - 1418 - 1134 - BRØD; // A4 minus margener minus indrykning = 8220 twips
+
+function ind(doc: Doc, ppr: XElement, left: number, hanging = 0) {
+  const e = doc.createElementNS(W, 'w:ind');
+  e.setAttributeNS(W, 'w:left', String(left));
+  if (hanging) e.setAttributeNS(W, 'w:hanging', String(hanging)); else e.setAttributeNS(W, 'w:firstLine', '0');
+  ppr.appendChild(e);
+}
+
 /** Runs med **fed** markering. */
 function runs(doc: Doc, p: XElement, tekst: string, altFed = false) {
   const dele = tekst.split(/(\*\*[^*]+\*\*)/).filter(Boolean);
@@ -153,9 +165,14 @@ function pMedStil(doc: Doc, stilnavn: string | null, ekstra?: (ppr: XElement) =>
 }
 
 function afsnitP(doc: Doc, linje: string) {
-  const punkt = /^[-•–]\s+/.test(linje);
-  const p = pMedStil(doc, punkt ? 'Listeafsnit' : null);
-  runs(doc, p, punkt ? `–  ${linje.replace(/^[-•–]\s+/, '')}` : linje);
+  if (!/^[-•–]\s+/.test(linje)) return (() => { const p = pMedStil(doc, null); runs(doc, p, linje); return p; })();
+  // Punkt: tankestreg ved brødtekstens kant, teksten 0,5 cm længere inde (hængende indrykning).
+  const p = pMedStil(doc, 'Listeafsnit', (ppr) => ind(doc, ppr, BRØD + 284, 284));
+  const r = doc.createElementNS(W, 'w:r');
+  const t = doc.createElementNS(W, 'w:t'); t.textContent = '–'; r.appendChild(t);
+  r.appendChild(doc.createElementNS(W, 'w:tab'));
+  p.appendChild(r);
+  runs(doc, p, linje.replace(/^[-•–]\s+/, ''));
   return p;
 }
 
@@ -181,11 +198,12 @@ function tabel(doc: Doc, rækker: string[][]) {
   const w = doc.createElementNS(W, 'w:tblW'); w.setAttributeNS(W, 'w:w', '5000'); w.setAttributeNS(W, 'w:type', 'pct'); pr.appendChild(w);
   tbl.appendChild(pr);
   const n = Math.max(...rækker.map((r) => r.length));
-  // Kolonnebredder efter indholdets længde (min. 8 tegn), samlet 9000 twips.
+  // Kolonnebredder efter indholdets længde (min. 8 tegn), samlet tabelbredde.
   const laengde = Array.from({ length: n }, (_, c) => Math.max(9, ...rækker.map((r, ri) => Math.min(40, (r[c] ?? '').replace(/\*\*/g, '').length * (ri === 0 ? 1.2 : 1) + 2))));
   const sum = laengde.reduce((a, b) => a + b, 0);
-  const bredder = laengde.map((l) => Math.round((9000 * l) / sum));
-  w.setAttributeNS(W, 'w:w', '9000'); w.setAttributeNS(W, 'w:type', 'dxa');
+  const bredder = laengde.map((l) => Math.round((TABELBREDDE * l) / sum));
+  w.setAttributeNS(W, 'w:w', String(TABELBREDDE)); w.setAttributeNS(W, 'w:type', 'dxa');
+  const ti = doc.createElementNS(W, 'w:tblInd'); ti.setAttributeNS(W, 'w:w', String(BRØD)); ti.setAttributeNS(W, 'w:type', 'dxa'); pr.appendChild(ti);
   const layout = doc.createElementNS(W, 'w:tblLayout'); layout.setAttributeNS(W, 'w:type', 'fixed'); pr.appendChild(layout);
   const grid = doc.createElementNS(W, 'w:tblGrid');
   for (const b of bredder) { const g = doc.createElementNS(W, 'w:gridCol'); g.setAttributeNS(W, 'w:w', String(b)); grid.appendChild(g); }
@@ -289,7 +307,7 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
       }
       if (/^#{2,4}\s+/.test(l)) { indhold.appendChild(overskriftP(doc, l, afsnitNiveau(sdt))); continue; }
       // "Tabel x: …" lige før en tabel bliver tabeloverskrift
-      if (/^Tabel\s+[\d.]+[:.]/.test(l) && /^\|/.test(linjer[i + 1] ?? '')) { const p = pMedStil(doc, 'Tabeloverskrift'); runs(doc, p, l); indhold.appendChild(p); continue; }
+      if (/^Tabel\s+[\d.]+[:.]/.test(l) && /^\|/.test(linjer[i + 1] ?? '')) { const p = pMedStil(doc, 'Tabeloverskrift', (ppr) => ind(doc, ppr, BRØD)); runs(doc, p, l); indhold.appendChild(p); continue; }
       indhold.appendChild(afsnitP(doc, l));
     }
   }

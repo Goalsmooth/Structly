@@ -115,6 +115,11 @@ export function agentApi(ejer: string, origin: string) {
       await sag(sagId);
       if (!findDokument(kode)) throw new Error(`Ukendt dokument ${kode}.`);
       const { buf, version } = await docx(sagId, kode);
+      // tekst "=" genskriver afsnittet med den nuværende tekst (fx for at få ny formatering).
+      if (afsnit.some((a) => a.tekst.trim() === '=')) {
+        const nu = await laesAfsnit(buf);
+        afsnit = afsnit.map((a) => (a.tekst.trim() === '=' ? { ...a, tekst: nu[a.tag] ?? '' } : a));
+      }
       const billeder = await figurer(sagId, afsnit.flatMap((a) => figurFiler(a.tekst)));
       const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder,
         afsnit.filter((a) => a.hele_afsnittet).map((a) => a.tag));
