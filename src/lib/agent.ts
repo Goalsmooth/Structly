@@ -2,7 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
-import { laesAfsnit, skrivAfsnit } from '@/lib/docx-afsnit';
+import { figurFiler, laesAfsnit, skrivAfsnit } from '@/lib/docx-afsnit';
+import { ALLE_MAPPER, kodNavn, uploadMappe } from '@/lib/mappestruktur';
 
 export const hashNoegle = (n: string) => createHash('sha256').update(n).digest('hex');
 
@@ -45,6 +46,24 @@ export function agentApi(ejer: string, origin: string) {
     const r = await fetch(new URL(skabelonSti(kode), origin));
     if (!r.ok) throw new Error('Skabelonen kunne ikke hentes.');
     return { buf: new Uint8Array(await r.arrayBuffer()), version: 0 };
+  }
+
+  /** Henter PNG-figurer, som brugeren har lagt i sagens mapper, ud fra filnavn. */
+  async function figurer(sagId: string, filer: string[]) {
+    const ud: Record<string, Uint8Array> = {};
+    for (const fil of [...new Set(filer)]) {
+      if (!/\.png$/i.test(fil)) throw new Error(`Figuren "${fil}" skal være en PNG-fil.`);
+      let fundet = false;
+      for (const mappe of ALLE_MAPPER) {
+        const dir = uploadMappe(sagId, mappe);
+        const { data } = await db.storage.from('dokumenter').list(dir, { search: kodNavn(fil) });
+        if (!data?.some((o) => o.name === kodNavn(fil))) continue;
+        const { data: blob } = await db.storage.from('dokumenter').download(`${dir}/${kodNavn(fil)}`);
+        if (blob) { ud[fil] = new Uint8Array(await blob.arrayBuffer()); fundet = true; break; }
+      }
+      if (!fundet) throw new Error(`Figuren "${fil}" findes ikke i sagens mapper. Upload den under "Mapper og filer" først.`);
+    }
+    return ud;
   }
 
   return {
@@ -94,7 +113,8 @@ export function agentApi(ejer: string, origin: string) {
       await sag(sagId);
       if (!findDokument(kode)) throw new Error(`Ukendt dokument ${kode}.`);
       const { buf, version } = await docx(sagId, kode);
-      const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])));
+      const billeder = await figurer(sagId, afsnit.flatMap((a) => figurFiler(a.tekst)));
+      const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder);
       if (ukendte.length) throw new Error(`Ukendte afsnit: ${ukendte.join(', ')}. Brug list_afsnit for gyldige tags.`);
       const nyVersion = version + 1;
       const sti = `${sagId}/${kode}/v${nyVersion}.docx`;

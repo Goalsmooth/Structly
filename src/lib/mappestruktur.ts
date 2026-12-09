@@ -4,7 +4,7 @@ export type Mappe = { navn: string; dokumenter: string[]; undermapper?: string[]
 
 export const MAPPER: Mappe[] = [
   { navn: 'A0.0 - Dokumentliste', dokumenter: ['A0'] },
-  { navn: 'A1.1 - Konstruktionsgrundlag', dokumenter: ['A1.1', 'A1.3.4'] },
+  { navn: 'A1.1 - Konstruktionsgrundlag', dokumenter: ['A1.1', 'A1.3.4'], undermapper: ['A1.3 - Eksisterende tegninger'] },
   { navn: 'A2.1 - Statiske beregninger - bygværk', dokumenter: ['A2.1'] },
   { navn: 'A2.2 - Statiske beregninger - konstruktionsafsnit', dokumenter: ['A2.2'] },
   { navn: 'A3.1 - Konstruktionstegninger og modeller - bygværk', dokumenter: ['A3.1'], undermapper: ['ARK', 'KON'] },

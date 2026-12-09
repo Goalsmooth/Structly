@@ -47,7 +47,7 @@ function server(ejer: string, origin: string) {
     inputSchema: { sag_id: z.string().uuid(), dokument: z.enum(koder) },
   }, kald((a) => api.listAfsnit(a.sag_id, a.dokument)));
   s.registerTool('skriv_afsnit', {
-    description: 'Skriver tekst i et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Tekst: almindelige afsnit adskilt af linjeskift; linjer der starter med "- " bliver punkter. Brug [Mangler: ...] for oplysninger, du ikke har.',
+    description: 'Skriver tekst i et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Tekst: almindelige afsnit adskilt af linjeskift; linjer der starter med "- " bliver punkter. Brug [Mangler: ...] for oplysninger, du ikke har. En linje [figur: filnavn.png | Figur 1: tekst] indsætter en PNG, som ligger i sagens mapper (\"Mapper og filer\"), med billedtekst.',
     inputSchema: {
       sag_id: z.string().uuid(),
       dokument: z.enum(koder),
