@@ -14,8 +14,9 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user && !request.nextUrl.pathname.startsWith('/login')) {
+  // getClaims tjekker login-tokenet lokalt (JWKS i cache) i stedet for et kald til Supabase pr. side.
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims && !request.nextUrl.pathname.startsWith('/login')) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
   return response;

@@ -9,16 +9,17 @@ import { MappeVisning, type Upload, type Version } from './MappeVisning';
 export default async function Filer({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
-  const { data: sag } = await sb.from('sager').select('*').eq('id', id).single<Sag>();
-  if (!sag) notFound();
-  const { data: versioner } = await sb.from('dokumentversioner')
-    .select('kode, version, sti, kilde, revision, revisionsdato').eq('sag_id', id).order('version', { ascending: false });
-
   const uploads: Upload[] = [];
-  await Promise.all(ALLE_MAPPER.map(async (mappe) => {
-    const { data } = await sb.storage.from('dokumenter').list(uploadMappe(id, mappe), { limit: 1000 });
-    for (const f of data ?? []) if (f.id) uploads.push({ mappe, navn: afkodNavn(f.name), stoerrelse: f.metadata?.size ?? 0 });
-  }));
+  const [{ data: sag }, { data: versioner }] = await Promise.all([
+    sb.from('sager').select('*').eq('id', id).single<Sag>(),
+    sb.from('dokumentversioner')
+      .select('kode, version, sti, kilde, revision, revisionsdato').eq('sag_id', id).order('version', { ascending: false }),
+    ...ALLE_MAPPER.map(async (mappe) => {
+      const { data } = await sb.storage.from('dokumenter').list(uploadMappe(id, mappe), { limit: 1000 });
+      for (const f of data ?? []) if (f.id) uploads.push({ mappe, navn: afkodNavn(f.name), stoerrelse: f.metadata?.size ?? 0 });
+    }),
+  ]);
+  if (!sag) notFound();
 
   return (
     <>

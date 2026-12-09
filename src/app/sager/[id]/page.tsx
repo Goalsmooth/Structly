@@ -9,9 +9,11 @@ import { Stamdata } from './Stamdata';
 export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
-  const { data: sag } = await sb.from('sager').select('*').eq('id', id).single<Sag>();
+  const [{ data: sag }, { data: versioner }] = await Promise.all([
+    sb.from('sager').select('*').eq('id', id).single<Sag>(),
+    sb.from('dokumentversioner').select('kode, version, oprettet, revision, kilde').eq('sag_id', id).order('version', { ascending: false }),
+  ]);
   if (!sag) notFound();
-  const { data: versioner } = await sb.from('dokumentversioner').select('kode, version, oprettet, revision, kilde').eq('sag_id', id).order('version', { ascending: false });
   const seneste = new Map<string, { version: number; oprettet: string; kilde: string }>();
   const rev = new Map<string, string>();
   for (const v of versioner ?? []) {

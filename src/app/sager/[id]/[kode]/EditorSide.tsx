@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
+import { DocEditor, forudindlaesEditor, type DocEditorApi } from '@/components/DocEditor';
+import { udfyldFelter } from '@/lib/felter';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 
@@ -26,20 +27,27 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
   const [arbejder, setArbejder] = useState(false);
   const [rev, setRev] = useState<Rev | null>(udgivet);
   const [aiUdkast, setAiUdkast] = useState(seneste?.kilde === 'ai');
-  const fletter = useRef(false);
   const filnavn = `${sag.sagsnummer || 'sag'}_C05_${kode} ${titel}_N01`;
 
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  // Stamdata flettes ind i selve filen, før editoren åbner den. Det tager millisekunder,
+  // mens fletning i den åbne editor tog flere sekunder, fordi hver ændring tegner alle sider om.
+  const flet = async (b: Blob, r: Rev | null) => new Blob([(await udfyldFelter(await b.arrayBuffer(), feltvaerdier(sag, r ?? undefined))) as Uint8Array<ArrayBuffer>], { type: DOCX });
+
   useEffect(() => {
+    forudindlaesEditor(); // henter editoren samtidig med dokumentet
     (async () => {
+      let b: Blob;
       if (seneste) {
         const { data, error } = await supabaseBrowser().storage.from('dokumenter').download(seneste.sti);
         if (error || !data) return setStatus('Dokumentet kunne ikke hentes. Genindlæs siden.');
-        setKilde(data);
+        b = data;
       } else {
         const r = await fetch(`/templates/${kode}.docx`);
         if (!r.ok) return setStatus('Skabelonen kunne ikke hentes. Genindlæs siden.');
-        setKilde(await r.blob());
+        b = await r.blob();
       }
+      setKilde(await flet(b, udgivet));
     })();
   }, [kode, seneste]);
 
@@ -50,11 +58,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
     return () => window.removeEventListener('beforeunload', advar);
   }, [aendret]);
 
-  async function paaKlar() {
-    fletter.current = true;
-    await api.current?.setFields(feltvaerdier(sag, rev ?? undefined));
-    await new Promise((r) => setTimeout(r, 300)); // lad editorens opdateringer fra fletningen falde til ro
-    fletter.current = false;
+  function paaKlar() {
     setKlar(true);
     setAendret(false);
     setStatus(version ? `Version ${version}` : 'Ny fra skabelon – ikke gemt');
@@ -65,12 +69,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
     setArbejder(true); setStatus(udgiv ? 'Udgiver revision…' : 'Gemmer…');
     try {
       const nyRev: Rev | null = udgiv ? { revision: naesteRevision(rev?.revision), revisionsdato: iDag() } : null;
-      if (nyRev) {
-        fletter.current = true;
-        await api.current.setFields(feltvaerdier(sag, nyRev));
-        fletter.current = false;
-      }
-      const blob = await api.current.exportDocx();
+      const blob = await flet(await api.current.exportDocx(), nyRev ?? rev);
       const ny = version + 1;
       const sti = `${sag.id}/${kode}/v${ny}.docx`;
       const sb = supabaseBrowser();
@@ -88,7 +87,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
 
   async function hentWord() {
     if (!api.current) return;
-    const blob = await api.current.exportDocx();
+    const blob = await flet(await api.current.exportDocx(), rev);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `${filnavn}.docx`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -117,7 +116,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
       )}
       {kilde && (
         <DocEditor ref={api} source={kilde} fileName={`${filnavn}.docx`} userName={bruger}
-          onReady={paaKlar} onChange={() => { if (!fletter.current && klar) setAendret(true); }} onError={setStatus} />
+          onReady={paaKlar} onChange={() => { if (klar) setAendret(true); }} onError={setStatus} />
       )}
     </div>
   );

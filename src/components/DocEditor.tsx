@@ -1,11 +1,10 @@
 'use client';
 
-// Tynd indpakning af SuperDoc. Resten af appen kender kun open/setFields/exportDocx,
+// Tynd indpakning af SuperDoc. Resten af appen kender kun open/exportDocx,
 // så editoren kan udskiftes uden at røre andre filer.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 
 export type DocEditorApi = {
-  setFields: (values: Record<string, string>) => Promise<void>;
   exportDocx: () => Promise<Blob>;
 };
 
@@ -30,6 +29,9 @@ function loadSuperDoc(): Promise<any> {
   return loader;
 }
 
+/** Starter hentning af editoren, før dokumentet er klar. */
+export function forudindlaesEditor() { loadSuperDoc().catch(() => { /* fejl vises, når editoren åbnes */ }); }
+
 export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ source, fileName, userName, onReady, onChange, onError }, ref) {
   const toolbar = useRef<HTMLDivElement>(null);
   const editor = useRef<HTMLDivElement>(null);
@@ -38,16 +40,6 @@ export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ so
   cb.current = { onReady, onChange, onError };
 
   useImperativeHandle(ref, () => ({
-    async setFields(values) {
-      const doc = sd.current?.activeEditor?.doc;
-      if (!doc) return;
-      for (const [tag, value] of Object.entries(values)) {
-        const found = await doc.contentControls.selectByTag({ tag });
-        for (const item of found.items ?? []) {
-          if (item.controlType === 'text') await doc.contentControls.text.setValue({ target: item.target, value });
-        }
-      }
-    },
     exportDocx: () => sd.current.export({ exportType: ['docx'], triggerDownload: false }),
   }), []);
 
