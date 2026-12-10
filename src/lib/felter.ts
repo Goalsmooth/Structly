@@ -1,9 +1,19 @@
 // Udfylder tekstfelter (w:sdt med tag) i alle dele af en DOCX. Virker både i browser og på server.
 import JSZip from 'jszip';
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
+import { DOMParser, XMLSerializer, type Document as XDoc, type Element as XEl } from '@xmldom/xmldom';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
 const DELE = /^word\/(document|header\d*|footer\d*)\.xml$/;
+
+/** Indholdskontroller beholdes (de bærer stamdata og afsnitsfelter), men vises uden ramme. */
+function skjulRamme(doc: XDoc, pr: XEl): boolean {
+  if (pr.getElementsByTagNameNS(W15, 'appearance').length) return false;
+  const a = doc.createElementNS(W15, 'w15:appearance');
+  a.setAttributeNS(W15, 'w15:val', 'hidden');
+  pr.appendChild(a);
+  return true;
+}
 
 export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Record<string, string>): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(buf);
@@ -13,6 +23,7 @@ export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Reco
     let aendret = false;
     for (let i = 0; i < sdts.length; i++) {
       const pr = sdts[i].getElementsByTagNameNS(W, 'sdtPr')[0];
+      if (pr && skjulRamme(doc, pr)) aendret = true;
       const tag = pr?.getElementsByTagNameNS(W, 'tag')[0]?.getAttributeNS(W, 'val');
       if (!tag || !(tag in vaerdier) || !pr.getElementsByTagNameNS(W, 'text')[0]) continue;
       const ts = sdts[i].getElementsByTagNameNS(W, 'sdtContent')[0].getElementsByTagNameNS(W, 't');

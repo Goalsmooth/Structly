@@ -6,11 +6,26 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 type Felt = { tag: string; el: XElement };
 
+/** Fodnotetekster pr. dokument (id -> tekst), så fodnoter kan læses tilbage som [^tekst]. */
+const fodnoteTekster = new WeakMap<object, Map<string, string>>();
+
 async function dokument(buf: ArrayBuffer | Uint8Array) {
   const zip = await JSZip.loadAsync(buf);
   const xml = await zip.file('word/document.xml')!.async('string');
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
-  return { zip, doc };
+  const fx = await zip.file('word/footnotes.xml')?.async('string');
+  const fod = fx ? new DOMParser().parseFromString(fx, 'text/xml') : null;
+  if (fod) {
+    const noter = new Map<string, string>();
+    const fs = fod.getElementsByTagNameNS(W, 'footnote');
+    for (let i = 0; i < fs.length; i++) {
+      const ts = fs[i].getElementsByTagNameNS(W, 't');
+      let t = ''; for (let k = 0; k < ts.length; k++) t += ts[k].textContent ?? '';
+      noter.set(fs[i].getAttributeNS(W, 'id') ?? '', t.trim());
+    }
+    fodnoteTekster.set(doc, noter);
+  }
+  return { zip, doc, fod };
 }
 
 function afsnitsfelter(doc: ReturnType<DOMParser['parseFromString']>): Felt[] {
@@ -39,15 +54,20 @@ function afsnitNiveau(sdt: XElement): number {
   return 3;
 }
 
-/** Tekst fra et afsnit med **fed** markering, så formatering overlever en ny skrivning. */
+/** Tekst fra et afsnit med **fed**, _{sænket}, ^{hævet} og [^fodnote], så formatering overlever en ny skrivning. */
 function linjeAf(p: XElement): string {
   const rs = p.getElementsByTagNameNS(W, 'r');
+  const noter = p.ownerDocument ? fodnoteTekster.get(p.ownerDocument) : undefined;
   let s = '';
   for (let j = 0; j < rs.length; j++) {
+    const ref = rs[j].getElementsByTagNameNS(W, 'footnoteReference')[0];
+    if (ref) { s += `[^${noter?.get(ref.getAttributeNS(W, 'id') ?? '') ?? ''}]`; continue; }
     const ts = rs[j].getElementsByTagNameNS(W, 't');
     let t = '';
     for (let k = 0; k < ts.length; k++) t += ts[k].textContent ?? '';
     if (!t) continue;
+    const va = rs[j].getElementsByTagNameNS(W, 'vertAlign')[0]?.getAttributeNS(W, 'val');
+    if (va === 'subscript') t = `_{${t}}`; else if (va === 'superscript') t = `^{${t}}`;
     const fed = rs[j].getElementsByTagNameNS(W, 'b')[0] && stil(p) !== 'Tabeloverskrift';
     s += fed && !OVERSKRIFT.test(stil(p) ?? '') ? `**${t}**` : t;
   }
@@ -81,9 +101,12 @@ function tekstAf(sdt: XElement): string {
     if (stil(el) === 'Billedtekst' && forrige?.getElementsByTagNameNS(WP, 'docPr')[0]?.getAttribute('descr')?.startsWith('figur:')) { forrige = el; continue; }
     const niveau = OVERSKRIFT.exec(stil(el) ?? '')?.[1];
     const t = linjeAf(el);
-    const ufed = el.getElementsByTagNameNS(W, 'keepNext').length > 0 && /^\*\*[^*]+\*\*$/.test(t);
+    const keep = el.getElementsByTagNameNS(W, 'keepNext').length > 0;
+    const ufed = keep && /^\*\*[^*]+\*\*$/.test(t);
+    const uunder = keep && el.getElementsByTagNameNS(W, 'u').length > 0;
     if (niveau) linjer.push(`${'#'.repeat(Math.max(1, Number(niveau) - afsnitNiveau(sdt)) + 1)} ${t}`);
     else if (ufed) linjer.push(`#### ${t.slice(2, -2)}`);
+    else if (uunder) linjer.push(`#### ${t}`);
     else if (stil(el) === 'Listeafsnit') linjer.push(`- ${t.replace(/^[-•–]\s*/, '')}`);
     else linjer.push(t);
     forrige = el;
@@ -138,16 +161,50 @@ function ind(doc: Doc, ppr: XElement, left: number, hanging = 0) {
   ppr.appendChild(e);
 }
 
-/** Runs med **fed** markering. */
-function runs(doc: Doc, p: XElement, tekst: string, altFed = false) {
-  const dele = tekst.split(/(\*\*[^*]+\*\*)/).filter(Boolean);
-  for (const d of dele) {
-    const fed = altFed || /^\*\*.*\*\*$/.test(d);
+/** Fodnote-del for et dokument under skrivning (sættes af skrivAfsnit). */
+const fodnoteDel = new WeakMap<object, { fod: Doc; naeste: number }>();
+const FODNOTE_RPR = '<w:rPr><w:b w:val="0"/><w:i/><w:iCs/><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr>';
+
+/** Opretter en fodnote (lille, kursiv, ikke fed) og returnerer henvisnings-runnet. */
+function fodnote(doc: Doc, tekst: string): XElement | null {
+  const del = fodnoteDel.get(doc);
+  if (!del) return null;
+  const id = String(del.naeste++);
+  const esc = tekst.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const xml = `<w:footnote xmlns:w="${W}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0"/></w:pPr>`
+    + `<w:r><w:rPr><w:i/><w:sz w:val="16"/><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>`
+    + `<w:r>${FODNOTE_RPR}<w:t xml:space="preserve"> ${esc}</w:t></w:r></w:p></w:footnote>`;
+  del.fod.documentElement!.appendChild(del.fod.importNode(new DOMParser().parseFromString(xml, 'text/xml').documentElement!, true));
+  const r = doc.createElementNS(W, 'w:r');
+  const rpr = doc.createElementNS(W, 'w:rPr');
+  const va = doc.createElementNS(W, 'w:vertAlign'); va.setAttributeNS(W, 'w:val', 'superscript'); rpr.appendChild(va);
+  r.appendChild(rpr);
+  const ref = doc.createElementNS(W, 'w:footnoteReference'); ref.setAttributeNS(W, 'w:id', id); r.appendChild(ref);
+  return r;
+}
+
+/** Runs med **fed**, _{sænket}, ^{hævet} (matematisk notation) og [^fodnote]. */
+const MARKUP = /(\*\*[^*]+\*\*|_\{[^}]*\}|\^\{[^}]*\}|\[\^[^\]]+\])/;
+function runs(doc: Doc, p: XElement, tekst: string, altFed = false, rprEkstra?: (rpr: XElement) => void) {
+  const dele = tekst.split(MARKUP).filter(Boolean);
+  for (const d0 of dele) {
+    if (/^\[\^/.test(d0)) { const r = fodnote(doc, d0.slice(2, -1).trim()); if (r) p.appendChild(r); continue; }
+    // **fed** kan indeholde sænket/hævet skrift: kør den indre tekst igennem igen med fed.
+    if (/^\*\*.*\*\*$/.test(d0) && MARKUP.test(d0.slice(2, -2))) { runs(doc, p, d0.slice(2, -2), true, rprEkstra); continue; }
+    const fed = altFed || /^\*\*.*\*\*$/.test(d0);
+    const va = /^_\{/.test(d0) ? 'subscript' : /^\^\{/.test(d0) ? 'superscript' : null;
+    const d = va ? d0.slice(2, -1) : d0.replace(/^\*\*(.*)\*\*$/, '$1');
     const r = doc.createElementNS(W, 'w:r');
-    if (fed) { const rpr = doc.createElementNS(W, 'w:rPr'); rpr.appendChild(doc.createElementNS(W, 'w:b')); r.appendChild(rpr); }
+    if (fed || va || rprEkstra) {
+      const rpr = doc.createElementNS(W, 'w:rPr');
+      if (fed) rpr.appendChild(doc.createElementNS(W, 'w:b'));
+      rprEkstra?.(rpr);
+      if (va) { const v = doc.createElementNS(W, 'w:vertAlign'); v.setAttributeNS(W, 'w:val', va); rpr.appendChild(v); }
+      r.appendChild(rpr);
+    }
     const t = doc.createElementNS(W, 'w:t');
     t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-    t.textContent = d.replace(/^\*\*(.*)\*\*$/, '$1');
+    t.textContent = d;
     r.appendChild(t);
     p.appendChild(r);
   }
@@ -176,8 +233,12 @@ function afsnitP(doc: Doc, linje: string) {
   return p;
 }
 
+/** Skabelonernes overskriftsfarve. Alle overskrifter, også de unummererede, bruger den. */
+const OVERSKRIFTSFARVE = '7D0A29';
+
 /** "## Titel" giver en nummereret overskrift ét niveau under afsnittet, "###" to niveauer.
- *  Niveau 5 og dybere (og "####") bliver en unummereret fed underoverskrift. */
+ *  Niveau 5 og dybere (og "####") bliver en unummereret underoverskrift i skabelonens stil
+ *  (overskriftsfarve og understreget, som fx "Kontrolklasse" i A1.1 afsnit 2.3). */
 function overskriftP(doc: Doc, linje: string, base: number) {
   const m = /^(#{2,4})\s+(.*)$/.exec(linje)!;
   const niveau = m[1].length === 4 ? 99 : base + m[1].length - 1;
@@ -186,8 +247,31 @@ function overskriftP(doc: Doc, linje: string, base: number) {
     ppr.appendChild(doc.createElementNS(W, 'w:keepNext'));
     const sp = doc.createElementNS(W, 'w:spacing'); sp.setAttributeNS(W, 'w:before', '200'); sp.setAttributeNS(W, 'w:after', '60'); ppr.appendChild(sp);
   });
-  runs(doc, p, m[2], true);
+  runs(doc, p, m[2].replace(/\*\*/g, ''), false, (rpr) => {
+    const c = doc.createElementNS(W, 'w:color'); c.setAttributeNS(W, 'w:val', OVERSKRIFTSFARVE); rpr.appendChild(c);
+    const u = doc.createElementNS(W, 'w:u'); u.setAttributeNS(W, 'w:val', 'single'); rpr.appendChild(u);
+  });
   return p;
+}
+
+// Tabeller skrives med 9 pt i cellerne som skabelonernes egne tabeller.
+const CELLE_PT = 9;
+const CELLEMARGEN = 2 * 108; // twips, venstre + højre standardmargen i en celle
+const tegnbredde = (fed: boolean) => CELLE_PT * 20 * (fed ? 0.56 : 0.52); // twips pr. tegn, Trebuchet MS
+
+/** Kolonnebredder: hver kolonne mindst så bred, at dens længste ord står på én linje
+ *  (så ord ikke brydes midt i), og resten af tabelbredden fordeles efter tekstmængde. */
+function kolonnebredder(rækker: string[][], n: number): number[] {
+  const ren = (t: string) => t.replace(/\*\*|_\{|\^\{|\}|\[\^[^\]]*\]/g, '');
+  const min = Array.from({ length: n }, (_, c) => Math.max(600, ...rækker.map((r, ri) =>
+    Math.max(0, ...ren(r[c] ?? '').split(/\s+/).map((o) => o.length)) * tegnbredde(ri === 0) + CELLEMARGEN)));
+  const mængde = Array.from({ length: n }, (_, c) => Math.max(1, ...rækker.map((r) => Math.min(60, ren(r[c] ?? '').length))));
+  const rest = TABELBREDDE - min.reduce((a, b) => a + b, 0);
+  if (rest <= 0) return min.map((m) => Math.round((TABELBREDDE * m) / min.reduce((a, b) => a + b, 0)));
+  const sum = mængde.reduce((a, b) => a + b, 0);
+  const bredder = min.map((m, c) => Math.round(m + (rest * mængde[c]) / sum));
+  bredder[n - 1] += TABELBREDDE - bredder.reduce((a, b) => a + b, 0);
+  return bredder;
 }
 
 /** Tabel fra linjer "| a | b |". Første række er overskrift. */
@@ -198,10 +282,7 @@ function tabel(doc: Doc, rækker: string[][]) {
   const w = doc.createElementNS(W, 'w:tblW'); w.setAttributeNS(W, 'w:w', '5000'); w.setAttributeNS(W, 'w:type', 'pct'); pr.appendChild(w);
   tbl.appendChild(pr);
   const n = Math.max(...rækker.map((r) => r.length));
-  // Kolonnebredder efter indholdets længde (min. 8 tegn), samlet tabelbredde.
-  const laengde = Array.from({ length: n }, (_, c) => Math.max(9, ...rækker.map((r, ri) => Math.min(40, (r[c] ?? '').replace(/\*\*/g, '').length * (ri === 0 ? 1.2 : 1) + 2))));
-  const sum = laengde.reduce((a, b) => a + b, 0);
-  const bredder = laengde.map((l) => Math.round((TABELBREDDE * l) / sum));
+  const bredder = kolonnebredder(rækker, n);
   w.setAttributeNS(W, 'w:w', String(TABELBREDDE)); w.setAttributeNS(W, 'w:type', 'dxa');
   const ti = doc.createElementNS(W, 'w:tblInd'); ti.setAttributeNS(W, 'w:w', String(BRØD)); ti.setAttributeNS(W, 'w:type', 'dxa'); pr.appendChild(ti);
   const layout = doc.createElementNS(W, 'w:tblLayout'); layout.setAttributeNS(W, 'w:type', 'fixed'); pr.appendChild(layout);
@@ -217,16 +298,20 @@ function tabel(doc: Doc, rækker: string[][]) {
       const tcw = doc.createElementNS(W, 'w:tcW'); tcw.setAttributeNS(W, 'w:w', String(bredder[c])); tcw.setAttributeNS(W, 'w:type', 'dxa'); tcpr.appendChild(tcw);
       if (ri === 0) {
         const shd = doc.createElementNS(W, 'w:shd');
-        shd.setAttributeNS(W, 'w:val', 'clear'); shd.setAttributeNS(W, 'w:color', 'auto'); shd.setAttributeNS(W, 'w:fill', 'F2F2F2');
+        shd.setAttributeNS(W, 'w:val', 'clear'); shd.setAttributeNS(W, 'w:color', 'auto'); shd.setAttributeNS(W, 'w:fill', 'D9D9D9');
         tcpr.appendChild(shd);
       }
+      const va = doc.createElementNS(W, 'w:vAlign'); va.setAttributeNS(W, 'w:val', 'center'); tcpr.appendChild(va);
       tc.appendChild(tcpr);
       const p = pMedStil(doc, null, (ppr) => {
         const sp = doc.createElementNS(W, 'w:spacing'); sp.setAttributeNS(W, 'w:before', '40'); sp.setAttributeNS(W, 'w:after', '40'); ppr.appendChild(sp);
         const ind = doc.createElementNS(W, 'w:ind'); ind.setAttributeNS(W, 'w:left', '0'); ind.setAttributeNS(W, 'w:right', '0'); ind.setAttributeNS(W, 'w:firstLine', '0'); ppr.appendChild(ind);
         const jc = doc.createElementNS(W, 'w:jc'); jc.setAttributeNS(W, 'w:val', 'left'); ppr.appendChild(jc);
       });
-      runs(doc, p, række[c] ?? '', ri === 0);
+      runs(doc, p, række[c] ?? '', ri === 0, (rpr) => {
+        const sz = doc.createElementNS(W, 'w:sz'); sz.setAttributeNS(W, 'w:val', String(CELLE_PT * 2)); rpr.appendChild(sz);
+        const szc = doc.createElementNS(W, 'w:szCs'); szc.setAttributeNS(W, 'w:val', String(CELLE_PT * 2)); rpr.appendChild(szc);
+      });
       tc.appendChild(p); tr.appendChild(tc);
     }
     tbl.appendChild(tr);
@@ -277,7 +362,12 @@ async function figurP(zip: JSZip, doc: ReturnType<DOMParser['parseFromString']>,
 /** Erstatter indholdet af de angivne afsnit. Afsnit, der ikke findes, returneres i `ukendte`.
  *  Linjer af formen [figur: fil | tekst] bliver til billeder; PNG-data gives i `billeder` (nøgle = filnavn). */
 export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record<string, string>, billeder: Record<string, Uint8Array> = {}, hele: string[] = []) {
-  const { zip, doc } = await dokument(buf);
+  const { zip, doc, fod } = await dokument(buf);
+  if (fod) {
+    const ids = Array.from({ length: fod.getElementsByTagNameNS(W, 'footnote').length },
+      (_, i) => Number(fod.getElementsByTagNameNS(W, 'footnote')[i].getAttributeNS(W, 'id')) || 0);
+    fodnoteDel.set(doc, { fod, naeste: Math.max(1, ...ids) + 1 });
+  }
   let nr = 0;
   const felter = new Map(afsnitsfelter(doc).map((f) => [f.tag, f.el]));
   const ukendte = Object.keys(tekster).filter((t) => !felter.has(t));
@@ -312,6 +402,17 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
     }
   }
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+  if (fod) {
+    // Fodnoter fra omskrevne afsnit, som ikke længere henvises til, fjernes.
+    const brugte = new Set(Array.from({ length: doc.getElementsByTagNameNS(W, 'footnoteReference').length },
+      (_, i) => doc.getElementsByTagNameNS(W, 'footnoteReference')[i].getAttributeNS(W, 'id')));
+    const alle = fod.getElementsByTagNameNS(W, 'footnote');
+    for (let i = alle.length - 1; i >= 0; i--) {
+      const f = alle[i];
+      if (!f.getAttributeNS(W, 'type') && !brugte.has(f.getAttributeNS(W, 'id'))) f.parentNode?.removeChild(f);
+    }
+    zip.file('word/footnotes.xml', new XMLSerializer().serializeToString(fod));
+  }
   const ud = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   return { docx: ud, ukendte };
 }
