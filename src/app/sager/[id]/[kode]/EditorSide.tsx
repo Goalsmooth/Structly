@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { DocEditor, forudindlaesEditor, type DocEditorApi } from '@/components/DocEditor';
+import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
 import { udfyldFelter } from '@/lib/felter';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { feltvaerdier, type Sag } from '@/lib/sag';
@@ -35,7 +35,6 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
   const flet = async (b: Blob, r: Rev | null) => new Blob([(await udfyldFelter(await b.arrayBuffer(), feltvaerdier(sag, r ?? undefined))) as Uint8Array<ArrayBuffer>], { type: DOCX });
 
   useEffect(() => {
-    forudindlaesEditor(); // henter editoren samtidig med dokumentet
     (async () => {
       let b: Blob;
       if (seneste) {

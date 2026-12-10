@@ -22,4 +22,4 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: ['/((?!_next|vendor|templates|api/mcp|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next|templates|api/mcp|api/onlyoffice/callback|favicon.ico).*)'] };

@@ -6,13 +6,13 @@ BR18-konstruktionsdokumentation: sager, stamdata og de 10 AFM-dokumenter (A1.1�
 - Login (Supabase Auth, email + adgangskode)
 - Sager med stamdata: sag, konstruktionsparametre, CC/KK/EXC (forslag til KK og EXC), ansvarlige
 - De 10 skabeloner i `public/templates/` med felter som Word-indholdskontroller (tag = feltnavn)
-- Editor (SuperDoc) med A4-sider, sidehoved/-fod og værktøjslinje
+- Editor (ONLYOFFICE Docs) med rigtige Word-sider, tabeller, figurer, indholdsfortegnelse og sporede ændringer
 - Stamdata flettes ind, hver gang et dokument åbnes, uden at overskrive tekst
 - "Gem version" gemmer en låst DOCX-version i Supabase Storage; "Hent som Word" downloader
 
 ## Opsætning
-1. `npm install` (kopierer SuperDoc til `public/vendor` via postinstall)
-2. Kopiér `.env.example` til `.env.local` og udfyld Supabase URL og publishable/anon key
+1. `npm install`
+2. Kopiér `.env.example` til `.env.local` og udfyld Supabase URL, publishable/anon key, `SUPABASE_SERVICE_ROLE_KEY`, `ONLYOFFICE_URL` og `ONLYOFFICE_JWT_SECRET`
 3. Kør `supabase/migrations/0001_init.sql` i Supabase → SQL Editor
 4. Supabase → Authentication → URL Configuration: sæt Site URL til appens adresse
 5. `npm run dev`
@@ -24,8 +24,23 @@ Nye eller rettede skabeloner med `{{Felt}}`-pladsholdere konverteres til indhold
 
 Felter: Sagsnavn, Sagsnummer, Adresse, Matrikel, Dato, CC, KK, EXC, AA, A–D, Placeholder_1–3 (udført/kontrolleret/godkendt), Certificeret, Certificeret_virksomhed.
 
-## Licens på editoren
-SuperDoc (AGPL) + `@superdoc/docx-engine` (proprietær). Gratis til udvikling og test. Produktion/kommerciel brug kræver SuperDoc Business-licens. Editoren er pakket ind i `src/components/DocEditor.tsx`, så den kan udskiftes.
+## Editoren (ONLYOFFICE Docs)
+Editoren kører på sin egen server (Document Server), ikke på Vercel. Den skal kunne nås via https.
+
+    docker run -d --restart=always -p 80:80 -p 443:443 \
+      -e JWT_SECRET=<lang tilfældig nøgle> \
+      -e LETS_ENCRYPT_DOMAIN=docs.ditdomæne.dk -e LETS_ENCRYPT_MAIL=dig@firma.dk \
+      -v /app/onlyoffice/data:/var/www/onlyoffice/Data \
+      onlyoffice/documentserver
+
+Server: mindst 4 GB RAM og 2 kerner (fx en VPS i EU). Sæt i Vercel `ONLYOFFICE_URL=https://docs.ditdomæne.dk` og `ONLYOFFICE_JWT_SECRET` = samme nøgle.
+
+Sådan hænger det sammen (`src/components/DocEditor.tsx`, `src/app/api/onlyoffice/`):
+- Ved åbning lægges den flettede DOCX i Storage under `_editor/`, og Document Server henter den via en signeret adresse.
+- "Gem version" og "Hent som Word" beder editoren om den aktuelle DOCX (`downloadAs`) og gemmer den som før.
+- Filerne i `_editor/` er midlertidige og kan slettes jævnligt.
+
+Licens: Community-udgaven er gratis (AGPL, op til 20 samtidige forbindelser). Flere brugere eller eget brand kræver Developer-udgaven.
 
 ## AI-agent (MCP)
 - Endpoint: `/api/mcp` (Streamable HTTP). Adgang med agentnøgle fra siden "AI-agent" (Bearer-header eller `?key=`).
