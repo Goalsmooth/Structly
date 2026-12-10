@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
     },
     editorConfig: {
       // Structly gemmer selv via "Gem version"; callback skal bare svare.
-      callbackUrl: `${req.nextUrl.origin}/api/onlyoffice/callback`,
+      // På beskyttede preview-udgaver skal serveren forbi Vercels login med bypass-nøglen.
+      callbackUrl: `${req.nextUrl.origin}/api/onlyoffice/callback${process.env.VERCEL_AUTOMATION_BYPASS_SECRET ? `?x-vercel-protection-bypass=${process.env.VERCEL_AUTOMATION_BYPASS_SECRET}` : ''}`,
       lang: 'da',
       region: 'da-DK',
       user: { id: String(claims.sub), name: String(claims.email ?? 'Bruger') },
