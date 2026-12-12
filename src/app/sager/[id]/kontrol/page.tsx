@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation';
-import { adgang, db, ejerEmail, erUdfoerende, hentKontrol, medlemmer } from '@/lib/kontrol';
+import { adgang, db, ejerEmail, erUdfoerende, hentKontrol, medlemmer, SKEMA } from '@/lib/kontrol';
 import { DOKUMENTER } from '@/lib/dokumenter';
 import { afkodNavn, ALLE_MAPPER, uploadMappe } from '@/lib/mappestruktur';
 import { supabaseServer } from '@/lib/supabase/server';
 import { KontrolSide } from './KontrolSide';
+import { underskrifterFor } from '@/lib/underskrift-felles';
+import { underskrifterPaaSag } from '@/lib/underskrift';
 import type { Upload, Version } from '../sagsfiler';
 
 export const metadata = { title: 'Kontrol – Structly' };
@@ -15,12 +17,15 @@ export default async function Kontrol({ params }: { params: Promise<{ id: string
   if (!a) notFound();
   const udf = erUdfoerende(a);
   const sb = await supabaseServer();
-  const [data, folk, ejer, versioner, uploads] = await Promise.all([
+  const [data, folk, ejer, versioner, uploads, skemaRev, underskrifter] = await Promise.all([
     hentKontrol(id),
     medlemmer(id),
     ejerEmail(a.sag.ejer),
     udf ? sb.from('dokumentversioner').select('kode, version').eq('sag_id', id).order('version', { ascending: false }).then((r) => (r.data ?? []) as Pick<Version, 'kode' | 'version'>[]) : [],
     udf ? sb.rpc('sagsfiler', { p_sag: id }).then((r) => (r.data ?? []) as { name: string; aendret: string | null }[]) : [],
+    db().from('dokumentversioner').select('version, revision').eq('sag_id', id).eq('kode', SKEMA).not('revision', 'is', null)
+      .order('version', { ascending: false }).limit(1).maybeSingle<{ version: number; revision: string }>().then((r) => r.data),
+    underskrifterPaaSag(id),
   ]);
 
   // Signerede adresser til de låste PDF-udgaver (gyldige i 4 timer).
@@ -55,6 +60,7 @@ export default async function Kontrol({ params }: { params: Promise<{ id: string
       afsnit={afsnit}
       versioner={versioner}
       uploads={ups}
+      skema={skemaRev ? { revision: skemaRev.revision, underskrifter: underskrifterFor(underskrifter, SKEMA, skemaRev.version) } : null}
     />
   );
 }

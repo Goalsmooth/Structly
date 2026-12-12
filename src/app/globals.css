@@ -380,7 +380,7 @@ button, a, label { touch-action: manipulation; }
 .faner a:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; border-radius: 6px; }
 .faner .taeller { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--err); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .dl-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); }
-.dl-raekke { display: grid; grid-template-columns: 76px minmax(0,1fr) 180px 170px 96px; gap: 12px; align-items: center;
+.dl-raekke { display: grid; grid-template-columns: 76px minmax(0,1fr) 260px 150px 96px; gap: 12px; align-items: center;
   min-height: 48px; padding: 0 14px; border-bottom: 1px solid var(--line); position: relative; }
 .dl-raekke:last-child { border-bottom: 0; }
 .dl-raekke:not(.dl-hoved):hover { background: #fafaf8; }
@@ -421,3 +421,10 @@ button, a, label { touch-action: manipulation; }
 
 .profil > summary.btn { width: auto; height: auto; display: inline-flex; place-items: initial; border-radius: 8px; }
 .profil-menu a.btn-lignende, .profil-menu a[download] { white-space: nowrap; }
+
+/* Digital underskrift */
+.dl-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.us { display: inline-flex; align-items: center; gap: 6px; }
+a.maerke.us-maerke { text-decoration: none; }
+a.maerke.us-maerke::before { display: none; }
+a.maerke.us-maerke:hover { text-decoration: underline; }

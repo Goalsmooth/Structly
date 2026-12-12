@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
-// Den offentlige side (forside, eksempler, pris og kontakt) kan ses uden login.
+// Den offentlige side (forside, eksempler, pris og kontakt) og tjek af underskrifter (/verificer) kan ses uden login.
 const OFFENTLIG = ['/', '/eksempler', '/pris'];
 
 // Fornyer login-sessionen og sender ikke-loggede brugere til /login.
@@ -22,7 +22,7 @@ export async function middleware(request: NextRequest) {
   const sti = request.nextUrl.pathname;
   // Loggede brugere går direkte til deres sager, som før.
   if (data?.claims && sti === '/') return NextResponse.redirect(new URL('/sager', request.url));
-  if (!data?.claims && !sti.startsWith('/login') && !OFFENTLIG.includes(sti)) {
+  if (!data?.claims && !sti.startsWith('/login') && !sti.startsWith('/verificer') && !OFFENTLIG.includes(sti)) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
   return response;
