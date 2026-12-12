@@ -12,17 +12,11 @@ import { Stifinder } from './Stifinder';
 export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
-  const uploads: Upload[] = [];
-  const [{ data: sag }, { data: versioner }] = await Promise.all([
+  const [{ data: sag }, { data: versioner }, uploads] = await Promise.all([
     sb.from('sager').select('*').eq('id', id).single<Sag>(),
     sb.from('dokumentversioner').select('kode, version, sti, kilde, oprettet, revision, revisionsdato')
       .eq('sag_id', id).order('version', { ascending: false }),
-    ...ALLE_MAPPER.map(async (m) => {
-      const { data } = await sb.storage.from('dokumenter').list(uploadMappe(id, m), { limit: 1000 });
-      for (const f of data ?? []) {
-        if (f.id) uploads.push({ mappe: m, navn: afkodNavn(f.name), stoerrelse: f.metadata?.size ?? 0, aendret: f.updated_at ?? f.created_at ?? null });
-      }
-    }),
+    hentUploads(sb, id),
   ]);
   if (!sag) notFound();
 
@@ -43,4 +37,32 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
       </main>
     </>
   );
+}
+
+type Sb = Awaited<ReturnType<typeof supabaseServer>>;
+
+/**
+ * Alle uploadede filer i sagens mapper. Ét kald til databasefunktionen sagsfiler (migration 0008)
+ * i stedet for ét storage-kald pr. mappe. Er migrationen ikke kørt endnu, bruges de gamle kald.
+ */
+async function hentUploads(sb: Sb, id: string): Promise<Upload[]> {
+  const mappeFraSti = new Map(ALLE_MAPPER.map((m) => [uploadMappe(id, m), m]));
+  const { data, error } = await sb.rpc('sagsfiler', { p_sag: id });
+  if (!error && data) {
+    const uploads: Upload[] = [];
+    for (const f of data as { name: string; stoerrelse: number; aendret: string | null }[]) {
+      const i = f.name.lastIndexOf('/');
+      const mappe = mappeFraSti.get(f.name.slice(0, i));
+      if (mappe) uploads.push({ mappe, navn: afkodNavn(f.name.slice(i + 1)), stoerrelse: Number(f.stoerrelse) || 0, aendret: f.aendret });
+    }
+    return uploads;
+  }
+  const uploads: Upload[] = [];
+  await Promise.all(ALLE_MAPPER.map(async (m) => {
+    const { data } = await sb.storage.from('dokumenter').list(uploadMappe(id, m), { limit: 1000 });
+    for (const f of data ?? []) {
+      if (f.id) uploads.push({ mappe: m, navn: afkodNavn(f.name), stoerrelse: f.metadata?.size ?? 0, aendret: f.updated_at ?? f.created_at ?? null });
+    }
+  }));
+  return uploads;
 }
