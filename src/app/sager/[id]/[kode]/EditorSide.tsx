@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
+import { UdgivKnap } from '@/components/UdgivKnap';
 import type { EditorOpsaetning } from '@/lib/editor-forbered';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 import { naesteRevision } from '@/lib/revision';
@@ -49,11 +50,9 @@ export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaet
     setStatus(version ? `Version ${version}` : 'Ny fra skabelon – ikke gemt');
   }
 
-  async function gem(udgiv = false) {
+  // Revisionsnoten (ved udgivelse) vises i dokumentets revisionshistorik i A0 Dokumentfortegnelse.
+  async function gem(udgiv = false, note?: string) {
     if (!api.current) return;
-    // Revisionsnoten vises i dokumentets revisionshistorik i A0 Dokumentfortegnelse.
-    const note = udgiv ? window.prompt(`Hvad er ændret i revision ${naesteRevision(rev?.revision)}? (valgfri, vises i A0)`, '') : null;
-    if (udgiv && note === null) return;
     setArbejder(true); setStatus(udgiv ? 'Udgiver revision…' : 'Gemmer…');
     try {
       const nyRev: Rev | null = udgiv ? { revision: naesteRevision(rev?.revision), revisionsdato: iDag() } : null;
@@ -92,8 +91,9 @@ export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaet
           {aendret ? 'Ikke gemte ændringer' : status}
         </span>
         <button className="btn" onClick={hentWord} disabled={!klar} title="Gemmer dokumentet som Word-fil på din computer">Hent som Word</button>
-        <button className="btn" onClick={() => gem(true)} disabled={!klar || arbejder}
-          title={`Gemmer og udgiver som revision ${naesteRevision(rev?.revision)} med dagens dato`}>Udgiv rev. {naesteRevision(rev?.revision)}</button>
+        <UdgivKnap label={`Udgiv rev. ${naesteRevision(rev?.revision)}`} overskrift={`Udgiv ${kode} som revision ${naesteRevision(rev?.revision)}`}
+          disabled={!klar || arbejder} title={`Gemmer og udgiver som revision ${naesteRevision(rev?.revision)} med dagens dato`}
+          onUdgiv={(note) => gem(true, note)} />
         <button className="btn primary" onClick={() => gem()} disabled={!klar || arbejder} title="Gemmer en ny låst arbejdsversion på sagen">
           {arbejder ? 'Gemmer…' : 'Gem version'}
         </button>

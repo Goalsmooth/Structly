@@ -112,7 +112,7 @@ export function Vidensbase({ kilder, br18, kategorier, semantisk }: { kilder: Ki
         {br18.status?.mangler ? <p className="muted" style={{ margin: 0 }}>Ikke alt nåede at blive hentet. Klik igen for at fortsætte.</p> : null}
         {br18.status?.fejl?.length ? <p className="err" style={{ margin: 0 }}>{br18.status.fejl.join(' · ')}</p> : null}
         <div>
-          <button className="btn primary" disabled={arbejder} title="Henter nye og ændrede sider fra bygningsreglementet.dk"
+          <button className="btn" disabled={arbejder} title="Henter nye og ændrede sider fra bygningsreglementet.dk"
             onClick={() => start(async () => {
               setStatus('');
               const r = await hentBr18Nu();

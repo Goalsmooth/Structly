@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useState, useTransition } from 'react';
+import { Fragment, useRef, useState, useTransition } from 'react';
 import { datoDK, type Sag } from '@/lib/sag';
 import { naesteRevision } from '@/lib/revision';
 import type { AutoFelt, Firma, Raekke, Tjek } from '@/lib/dokumentliste';
+import { Toast } from '@/components/Toast';
+import { UdgivKnap } from '@/components/UdgivKnap';
 import { flytPost, gemFirmaer, nyRevision, opdaterPost, sletPost, tilfoejPost } from './actions';
 
 type Props = { sag: Sag; raekker: Raekke[]; firmaer: Firma[]; tjek: Tjek[] | null; manglende: { kode: string; titel: string }[]; idag: string };
@@ -30,7 +32,11 @@ const input: React.CSSProperties = { width: '100%', minHeight: 30, padding: '4px
 const revTekst = (r: string) => (r === '-' ? 'første udgave' : `rev. ${r}`);
 const lille: React.CSSProperties = { minHeight: 28, padding: '0 8px', fontSize: 13 };
 
-export function Dokumentliste({ sag, raekker, firmaer, tjek, manglende, idag }: Props) {
+export function Dokumentliste({ sag, raekker: alle, firmaer, tjek, manglende, idag }: Props) {
+  // Sletning sker først, når beskeden med Fortryd er væk, så et fejlklik kan fortrydes uden "Er du sikker?".
+  const [sletter, setSletter] = useState<Raekke | null>(null);
+  const fortrudt = useRef(false);
+  const raekker = sletter ? alle.filter((r) => r.id !== sletter.id) : alle;
   const [status, setStatus] = useState<{ tekst: string; fejl?: boolean }>({ tekst: '' });
   const [aaben, setAaben] = useState<string | null>(null);
   const [venter, start] = useTransition();
@@ -42,11 +48,14 @@ export function Dokumentliste({ sag, raekker, firmaer, tjek, manglende, idag }: 
   });
   const gemFelt = (r: Raekke, felt: string, vaerdi: string | boolean | null) => koer('Gemt', () => opdaterPost(sag.id, r.id, { [felt]: vaerdi }));
 
-  function udgivA0() {
-    if (!a0) return;
-    const note = window.prompt(`Revisionsnote for A0 ${revTekst(naesteRevision(a0.historik.at(-1)?.revision))} (valgfri):`, '');
-    if (note === null) return;
-    koer('A0 udgivet', () => nyRevision(sag.id, a0.id, note, idag));
+  function slet(r: Raekke) {
+    if (sletter) koer('Række slettet', () => sletPost(sag.id, sletter.id));
+    fortrudt.current = false;
+    setAaben(null); setSletter(r);
+  }
+  function sletFaerdig() {
+    if (sletter && !fortrudt.current) koer('Række slettet', () => sletPost(sag.id, sletter.id));
+    setSletter(null);
   }
 
   return (
@@ -57,8 +66,10 @@ export function Dokumentliste({ sag, raekker, firmaer, tjek, manglende, idag }: 
           <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse`} title="Henter listen som Excel i firmaets A0-skabelon">Excel</a>
           <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse?format=docx`} title="Henter listen som Word-dokument">Word</a>
           <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse?format=pdf`} title="Henter listen som PDF, klar til myndigheden">PDF</a>
-          {a0 && <button className="btn primary" onClick={udgivA0} disabled={venter}
-            title="Udgiver A0 som ny revision med dagens dato">Udgiv A0 {revTekst(naesteRevision(a0.historik.at(-1)?.revision))}</button>}
+          {a0 && <UdgivKnap primary disabled={venter} title="Udgiver A0 som ny revision med dagens dato"
+            label={`Udgiv A0 ${revTekst(naesteRevision(a0.historik.at(-1)?.revision))}`}
+            overskrift={`Udgiv A0 ${revTekst(naesteRevision(a0.historik.at(-1)?.revision))}`}
+            onUdgiv={(note) => koer('A0 udgivet', () => nyRevision(sag.id, a0.id, note, idag))} />}
         </div>
         <p className="muted" style={{ margin: '0 0 14px', maxWidth: 760 }}>
           Sagens dokumenter oplistes automatisk med dato, revision og ansvarlige. Grå tekst er automatisk; skriv i et felt for at
@@ -139,7 +150,7 @@ export function Dokumentliste({ sag, raekker, firmaer, tjek, manglende, idag }: 
                         onNyRevision={(note) => koer('Revision udgivet', () => nyRevision(sag.id, r.id, note, idag))}
                         onFelt={(f, v) => gemFelt(r, f, v)}
                         onTilfoej={(type) => koer('Række tilføjet', () => tilfoejPost(sag.id, r.nr, type))}
-                        onSlet={() => { if (window.confirm(`Slet "${r.afsnitsnr} ${r.titel}" fra listen?`)) { setAaben(null); koer('Række slettet', () => sletPost(sag.id, r.id)); } }} />
+                        onSlet={() => slet(r)} />
                     </td></tr>
                   )}
                 </Fragment>
@@ -167,6 +178,8 @@ export function Dokumentliste({ sag, raekker, firmaer, tjek, manglende, idag }: 
         <TjekPanel tjek={tjek} kk={sag.kk} sagId={sag.id} />
         <FirmaPanel firmaer={firmaer} onGem={(f) => koer('Firmaer gemt', () => gemFirmaer(sag.id, f))} venter={venter} />
       </aside>
+      {sletter && <Toast tekst={`${sletter.afsnitsnr} ${sletter.titel} slettet fra listen`.trim()}
+        fortryd={() => { fortrudt.current = true; }} onLuk={sletFaerdig} />}
       <style>{`.dl-felt:hover{border-color:var(--line)!important}.dl-felt:focus{border-color:var(--acc)!important;background:#fff!important;outline:none}
 .dl-felt::placeholder{color:#8b908d}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}`}</style>
     </main>
@@ -213,7 +226,7 @@ function Detaljer({ r, idag, venter, onNyRevision, onFelt, onTilfoej, onSlet }: 
                 <span>Revisionsnote (valgfri)</span>
                 <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Fx Opdateret laster" />
               </label>
-              <button className="btn primary" type="submit" disabled={venter} style={{ alignSelf: 'end' }}
+              <button className="btn" type="submit" disabled={venter} style={{ alignSelf: 'end' }}
                 title={`Registrerer revision ${naesteRevision(r.historik.at(-1)?.revision)} med datoen ${datoDK(idag)}`}>
                 Udgiv {revTekst(naesteRevision(r.historik.at(-1)?.revision))}
               </button>
@@ -294,7 +307,7 @@ function FirmaPanel({ firmaer, onGem, venter }: { firmaer: Firma[]; onGem: (f: F
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <button className="btn" style={lille} onClick={() => setListe([...liste, { kort: '', navn: '' }])} title="Tilføjer et firma, fx en underrådgiver">+ Firma</button>
-        <button className="btn primary" style={lille} disabled={!aendret || venter} onClick={() => onGem(liste)} title="Gemmer firmalisten">Gem firmaer</button>
+        <button className="btn" style={lille} disabled={!aendret || venter} onClick={() => onGem(liste)} title="Gemmer firmalisten">Gem firmaer</button>
       </div>
     </section>
   );
