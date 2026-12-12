@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Klokke } from './Klokke';
 import { ProfilMenu } from './ProfilMenu';
 
 // Topbar: det man bruger hver dag står fremme; det man sjældent bruger (opsætning, log ud) ligger i profilmenuen.
@@ -9,6 +10,7 @@ export function Topbar({ children }: { children?: React.ReactNode }) {
       <Link href="/sager" className="logo">Structly</Link>
       {children}
       <span className="grow" />
+      <Klokke />
       <ProfilMenu />
     </header>
   );

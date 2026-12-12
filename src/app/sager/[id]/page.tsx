@@ -1,24 +1,42 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { ArrowRight } from '@phosphor-icons/react/ssr';
+import { Fremdrift } from '@/components/Fremdrift';
+import { adgang, db, medlemmer } from '@/lib/kontrol';
+import { trinFor, visNavn, type Kontrol, type Medlem } from '@/lib/kontrol-felles';
 import { Topbar } from '@/components/Topbar';
 import { supabaseServer } from '@/lib/supabase/server';
 import { ALLE_MAPPER, afkodNavn, uploadMappe } from '@/lib/mappestruktur';
 import type { Sag } from '@/lib/sag';
 import type { Upload, Version } from './sagsfiler';
-import { Stifinder } from './Stifinder';
+import { Stifinder, type KontrolInfo } from './Stifinder';
+import { Personer } from './Personer';
 
 // Sagens forside er stifinderen: den faste mappestruktur med dokumenter og egne filer.
 // Den åbne mappe står i adressen (?mappe=) og styres af stifinderen i browseren.
 export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
-  const [{ data: sag }, { data: versioner }, uploads] = await Promise.all([
-    sb.from('sager').select('*').eq('id', id).single<Sag>(),
+  const a = await adgang(id);
+  if (!a) notFound();
+  // Kontrollanten ser kun kontroludgaverne.
+  if (a.rolle === 'kontrollant') redirect(`/sager/${id}/kontrol`);
+  const [{ data: sag }, { data: versioner }, uploads, kontrol, folk] = await Promise.all([
+    Promise.resolve({ data: a.sag as Sag | null }),
     sb.from('dokumentversioner').select('kode, version, sti, kilde, oprettet, revision, revisionsdato')
       .eq('sag_id', id).order('version', { ascending: false }),
     hentUploads(sb, id),
+    hentKontrolInfo(id),
+    medlemmer(id).catch(() => [] as Medlem[]),
   ]);
   if (!sag) notFound();
+  const k = kontrol.kontrol;
+  const kontrollant = folk.find((m) => m.rolle === 'kontrollant');
+  const info: KontrolInfo = {
+    status: k?.status ?? null,
+    kontrollant: kontrollant ? visNavn(kontrollant.navn, kontrollant.email) : null,
+    dokumenter: kontrol.dokumenter,
+  };
 
   return (
     <>
@@ -31,12 +49,37 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
               {[sag.sagsnummer, sag.adresse].filter(Boolean).join(' · ') || <>Ingen stamdata endnu. <Link href={`/sager/${id}/stamdata`}>Udfyld stamdata</Link></>}
             </p>
           </div>
+          <Personer sagId={id} medlemmer={folk} ejer={a.rolle === 'ejer' ? 'dig' : null} />
           <Link className="btn" href={`/sager/${id}/stamdata`} title="Sagsoplysninger, klasser og ansvarlige, som flettes ind i alle dokumenter">Stamdata</Link>
         </div>
-        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} />
+        {k && (
+          <div className="card sag-kontrol">
+            <Fremdrift trin={trinFor(k)} />
+            <span className="tekst muted">
+              {k.status === 'til_kontrol' ? `Hos ${info.kontrollant ?? 'kontrollanten'} · runde ${k.runde}`
+                : k.status === 'rettelser' ? `${kontrol.aabne} ${kontrol.aabne === 1 ? 'kommentar venter' : 'kommentarer venter'} på svar`
+                  : 'Kontrollen er godkendt, og kontrolskemaet er udgivet'}
+            </span>
+            <Link className={`btn${k.status === 'rettelser' ? ' primary' : ''}`} href={`/sager/${id}/kontrol`}>
+              {k.status === 'rettelser' ? 'Besvar kommentarer' : 'Åbn kontrollen'}<ArrowRight size={16} aria-hidden />
+            </Link>
+          </div>
+        )}
+        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} kontrol={info} />
       </main>
     </>
   );
+}
+
+/** Seneste kontrol, dens låste dokumenter og antal åbne kommentarer. Tåler, at migration 0010 ikke er kørt. */
+async function hentKontrolInfo(id: string) {
+  const { data: k } = await db().from('kontroller').select('*').eq('sag_id', id).order('nr', { ascending: false }).limit(1).maybeSingle<Kontrol>();
+  if (!k) return { kontrol: null, dokumenter: [], aabne: 0 };
+  const [{ data: d }, { count }] = await Promise.all([
+    db().from('kontrol_dokumenter').select('kode, fil, version, kilde_aendret').eq('kontrol_id', k.id),
+    db().from('kontrol_kommentarer').select('id', { count: 'exact', head: true }).eq('kontrol_id', k.id).eq('status', 'aaben'),
+  ]);
+  return { kontrol: k, dokumenter: (d ?? []) as KontrolInfo['dokumenter'], aabne: count ?? 0 };
 }
 
 type Sb = Awaited<ReturnType<typeof supabaseServer>>;

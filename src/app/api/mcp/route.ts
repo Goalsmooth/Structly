@@ -157,6 +157,14 @@ function server(ejer: string, origin: string) {
     return { url, hentet: new Date().toISOString(), tekst: tekst.length > 20000 ? tekst.slice(0, 20000) + '\n[… afkortet]' : tekst,
       links: links(html, url).filter((l) => l.tekst && !new URL(l.url).pathname.startsWith('/historisk')).slice(0, 150) };
   }));
+  s.registerTool('list_kontrolkommentarer', {
+    description: 'Viser den uafhængige kontrollants åbne kommentarer på sagens seneste kontrol (SBi 271): ID, dokument, afsnit, side, citat, alvorlighed, tekst og tråden med tidligere svar.',
+    inputSchema: { sag_id: z.string().uuid() },
+  }, kald((a) => api.listKontrolkommentarer(a.sag_id)));
+  s.registerTool('foreslaa_svar', {
+    description: 'Gemmer forslag til de udførendes svar på kontrolkommentarer. Forslaget vises ved kommentaren, og ingeniøren vælger selv, om det bruges. Skriv kort og sagligt, hvad der er rettet (med afsnit), eller begrund fagligt, hvorfor kommentaren ikke giver anledning til ændring. Ret selve dokumentet med skriv_afsnit, når kommentaren kræver en rettelse.',
+    inputSchema: { sag_id: z.string().uuid(), forslag: z.array(z.object({ id: z.string().uuid(), svar: z.string().min(1) })).min(1) },
+  }, kald((a) => api.foreslaaSvar(a.sag_id, a.forslag)));
   return s;
 }
 

@@ -87,3 +87,14 @@ Når en sag åbnes, vises sagens faste mappestruktur (`src/lib/mappestruktur.ts`
 - CC beregnes automatisk: grænseværdier fra DS/INF 1990:2024, tabel 2 skal indtastes i `src/lib/klassifikation.ts`
 - PDF/A via Gotenberg (LibreOffice) på egen server
 - Roller, kontrolflow, kommentarer, CS-erklæringer, firmaprofil og logo
+
+## Kontrolforløb (SBi 271): udførende og uafhængig kontrollant
+Siden `/sager/[id]/kontrol`. Samme skærm for begge roller; rollen afgør, hvad man kan.
+- **Roller pr. sag** (`sag_medlemmer`): ejeren er altid udførende. "Personer" på sagen inviterer med email som udførende eller uafhængig kontrollant. Har personen ingen konto, vises et link (`/login?opret=1&email=…`), og adgangen kobles automatisk ved første login. Kontrollanten ser kun de låste kontroludgaver og kan ikke åbne editoren eller arbejdsversioner.
+- **Udgiv til kontrol** (stifinderen eller kontrolsiden): nye og ændrede dokumenter er forvalgt. Hvert dokument låses som PDF (Structly-dokumenter med stamdata via ONLYOFFICE `/converter`, uploadede PDF'er direkte, Word/Excel konverteres) i `<sag>/kontrol/<kontrol>/`. Ét dokument pr. kald (`/sager/[id]/kontrol/laas`).
+- **Kontrollanten** markerer tekst (eller trækker et område på tegninger) og skriver kommentaren med alvorlighed (skal rettes, bør overvejes, spørgsmål). Dokument, afsnit (fra skabelonens afsnit eller nummererede overskrifter) og side registreres automatisk. ID følger kontrolskemaets serier (G.001, A.001, A.200 …, se `serieFor` i `src/lib/kontrol-felles.ts`). "Afslut runde" sender til de udførende; når alle punkter er lukket, bliver knappen "Godkend kontrol".
+- **De udførende** svarer "Rettet" eller "Ikke enig" ved hver kommentar, retter i editoren og trykker "Send tilbage til kontrol". Kun ændrede dokumenter låses som ny udgave, og kontrollanten ser ændringerne markeret (linjer, der ikke fandtes i forrige udgave) og kun de punkter, der venter på vurdering.
+- **Kontrolskemaet** (B3.1.1.1 Bilag – Kontrolskema) udfyldes automatisk efter hver runde og gemmes som ny version i mappen B3.1.1; ved godkendelse udgives det som revision og kommer dermed på A0. Udfyldningen (`src/lib/kontrolskema.ts`) finder tabellerne ud fra overskrifterne "Kontrollerede dokumenter" og "Kontrollantens kommentar", så firmaets egen skabelon kan lægges i `public/templates/B3.1.1.1.docx` uden kodeændringer.
+- **Notifikationer** i platformen: klokken i topbjælken og "Til mig" øverst på forsiden (det, man skal handle på nu).
+- **AI-forslag**: MCP-værktøjerne `list_kontrolkommentarer` og `foreslaa_svar`. Forslaget vises ved kommentaren med "Brug forslaget".
+- Opsætning: kør `supabase/migrations/0010_kontrol.sql` (kun tilføjelser).

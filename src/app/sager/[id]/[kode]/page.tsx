@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { preconnect, preload } from 'react-dom';
 import { supabaseServer } from '@/lib/supabase/server';
@@ -19,7 +19,7 @@ export default async function Dokument({ params }: { params: Promise<{ id: strin
   }
   const sb = await supabaseServer();
   // Alle opslag samtidig i stedet for efter hinanden.
-  const [{ data: sag }, { data: claims }, { data: seneste }, { data: udgivet }, h] = await Promise.all([
+  const [{ data: sag }, { data: claims }, { data: seneste }, { data: udgivet }, h, { data: kontrollant }] = await Promise.all([
     sb.from('sager').select('*').eq('id', id).single<Sag>(),
     sb.auth.getClaims(),
     sb.from('dokumentversioner').select('version, sti, kilde, note')
@@ -27,7 +27,10 @@ export default async function Dokument({ params }: { params: Promise<{ id: strin
     sb.from('dokumentversioner').select('revision, revisionsdato')
       .eq('sag_id', id).eq('kode', dok.kode).not('revision', 'is', null).order('version', { ascending: false }).limit(1).maybeSingle(),
     headers(),
+    sb.rpc('har_rolle', { p_sag: id, p_rolle: 'kontrollant' }),
   ]);
+  // Kontrollanten ser kun de låste kontroludgaver.
+  if (kontrollant === true) redirect(`/sager/${id}/kontrol`);
   if (!sag) notFound();
   const email = (claims?.claims?.email as string | undefined) ?? 'Bruger';
   const filnavn = `${sag.sagsnummer || 'sag'}_C05_${dok.kode} ${dok.titel}_N01`;

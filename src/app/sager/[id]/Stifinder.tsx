@@ -8,8 +8,11 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowBendUpRight, ArrowUp, CaretRight, DotsThree, DownloadSimple, Eye, File, FileDoc, FileImage, FilePdf,
-  FilePlus, FileXls, Folder, PencilSimple, Trash, UploadSimple, X,
+  FilePlus, FileXls, Folder, PencilSimple, SealCheck, Trash, UploadSimple, X,
 } from '@phosphor-icons/react';
+import { UdgivDialog } from '@/components/UdgivDialog';
+import { kandidater } from '@/lib/kontrol-kandidater';
+import { KAN_KONTROLLERES } from '@/lib/kontrol-felles';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { ALLE_MAPPER, MAPPER, uploadSti } from '@/lib/mappestruktur';
 import type { Sag } from '@/lib/sag';
@@ -61,7 +64,14 @@ function FilIkon({ navn }: { navn: string }) {
   return <File {...p} />;
 }
 
-export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; versioner: Version[]; uploads: Upload[] }) {
+/** Sagens kontrolstatus, som stifinderen viser ved dokumenterne og bruger i "Udgiv til kontrol". */
+export type KontrolInfo = {
+  status: 'til_kontrol' | 'rettelser' | 'godkendt' | null;
+  kontrollant: string | null;
+  dokumenter: { kode: string | null; fil: string | null; version: number | null; kilde_aendret: string | null }[];
+};
+
+export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag: Sag; versioner: Version[]; uploads: Upload[]; kontrol: KontrolInfo }) {
   const router = useRouter();
   // Mappeskift sker i browseren (history.pushState), så der ikke hentes noget fra serveren. Next holder useSearchParams i takt.
   const sp = useSearchParams().get('mappe') ?? '';
@@ -79,6 +89,12 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
   const [dialog, setDialog] = useState<Dialog>(null);
   const [flytMaal, setFlytMaal] = useState('');
   const filInput = useRef<HTMLInputElement>(null);
+  // "Udgiv til kontrol": null = lukket, '' = alle (forvalgt: nye og ændrede), ellers nøglen på ét dokument.
+  const [udgiv, setUdgiv] = useState<string | null>(null);
+  const kand = useMemo(() => (udgiv === null ? [] : kandidater(versioner, uploads, kontrol.dokumenter, udgiv || undefined)),
+    [udgiv, versioner, uploads, kontrol.dokumenter]);
+  const aabenKontrol = kontrol.status !== 'godkendt' && kontrol.status !== null;
+  const iKontrol = (kode: string | null, fil?: string) => aabenKontrol && kontrol.dokumenter.some((d) => (fil ? d.fil === fil : d.kode === kode));
   const uploadMaal = useRef(mappe);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const href = (sti: string) => (sti ? `/sager/${sag.id}?mappe=${encodeURIComponent(sti)}` : `/sager/${sag.id}`);
@@ -216,6 +232,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
         el.v ? { label: 'Åbn i editoren', ikon: <FileDoc size={s} />, run: () => router.push(editor(el.kode)) }
           : { label: 'Generér dokument', ikon: <FilePlus size={s} />, run: () => router.push(editor(el.kode)) },
         { label: 'Hent som Word', ikon: <DownloadSimple size={s} />, run: () => hentWord(el.kode, el.v) },
+        ...(el.v && el.kode !== 'B3.1.1.1' ? [{ label: 'Udgiv til kontrol', ikon: <SealCheck size={s} />, run: () => setUdgiv(`kode:${el.kode}`) }] : []),
       ];
       case 'a0': return [
         { label: 'Åbn dokumentliste', ikon: <FileDoc size={s} />, run: () => router.push(`/sager/${sag.id}/dokumentliste`) },
@@ -227,6 +244,8 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
       case 'fil': return [
         ...(forhaandsvisning(el.f.navn) ? [{ label: 'Forhåndsvis', ikon: <Eye size={s} />, run: () => vis(el.f) }] : []),
         { label: 'Hent', ikon: <DownloadSimple size={s} />, run: () => hentUpload(el.f) },
+        ...(KAN_KONTROLLERES.test(el.f.navn) && !el.f.mappe.startsWith(AFLEVERING)
+          ? [{ label: 'Udgiv til kontrol', ikon: <SealCheck size={s} />, run: () => setUdgiv(`fil:${el.f.mappe}/${el.f.navn}`) }] : []),
         { label: 'Omdøb', ikon: <PencilSimple size={s} />, run: () => setOmdoeb(el.id) },
         { label: 'Flyt til …', ikon: <ArrowBendUpRight size={s} />, run: () => { setFlytMaal(el.f.mappe); setDialog({ type: 'flyt', f: el.f }); } },
         { label: 'Slet', ikon: <Trash size={s} />, run: () => setDialog({ type: 'slet', f: el.f }), farlig: true },
@@ -262,9 +281,10 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
       case 'mappe': { const n = indhold(el.sti).length; return n ? `${n} ${n === 1 ? 'element' : 'elementer'}` : 'Tom'; }
       case 'a0': return 'Opdateres automatisk';
       case 'udgivet': return `Rev. ${el.v.revision}`;
-      case 'fil': return '';
+      case 'fil': return iKontrol(null, `${el.f.mappe}/${el.f.navn}`) ? <span className="sf-kontrol">I kontrol</span> : '';
       case 'dok': return el.v
-        ? <>{el.v.kilde === 'ai' && <span className="sf-ai">AI-udkast · </span>}Version {el.v.version}{el.u ? ` · Rev. ${el.u.revision}` : ''}</>
+        ? <>{el.v.kilde === 'ai' && <span className="sf-ai">AI-udkast · </span>}Version {el.v.version}{el.u ? ` · Rev. ${el.u.revision}` : ''}
+          {iKontrol(el.kode) && <span className="sf-kontrol"> · I kontrol</span>}</>
         : 'Ikke startet';
     }
   }
@@ -322,6 +342,9 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
             <UploadSimple size={18} aria-hidden />Upload filer
           </button>
         )}
+        <button className="btn" onClick={() => setUdgiv('')} disabled={arbejder} title="Lås dokumenter som en fast udgave, som den uafhængige kontrollant kan kommentere">
+          <SealCheck size={18} aria-hidden />Udgiv til kontrol
+        </button>
         <button className="btn" onClick={zip} disabled={arbejder} title="Henter hele sagens mappestruktur med Word-dokumenter, dokumentliste og uploadede filer">
           <DownloadSimple size={18} aria-hidden />Hent sagen (ZIP)
         </button>
@@ -389,6 +412,9 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
           ))}
         </div>
       )}
+
+      <UdgivDialog sagId={sag.id} aaben={udgiv !== null} kandidater={kand} kontrollant={kontrol.kontrollant} status={kontrol.status}
+        onLuk={() => { setUdgiv(null); opdater(); }} />
 
       <dialog ref={dialogRef} className={`sf-dialog${dialog?.type === 'vis' ? ' stor' : ''}`} onClose={() => setDialog(null)}
         onClick={(e) => { if (e.target === e.currentTarget) setDialog(null); }}>
