@@ -2,6 +2,8 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
+import { udfyldFelter } from '@/lib/felter';
+import { firmaLayoutForSag } from '@/lib/firma';
 import { figurFiler, laesAfsnit, skabelonEfter, skrivAfsnit } from '@/lib/docx-afsnit';
 import { ALLE_MAPPER, kodNavn, uploadMappe } from '@/lib/mappestruktur';
 import { billedtype, laesSpec, pdfSomPng } from '@/lib/pdf-billede';
@@ -49,7 +51,8 @@ export function agentApi(ejer: string, origin: string) {
     }
     const r = await fetch(new URL(skabelonSti(kode), origin));
     if (!r.ok) throw new Error('Skabelonen kunne ikke hentes.');
-    return { buf: new Uint8Array(await r.arrayBuffer()), version: 0 };
+    // Firmaets logo, farve, brevpapir og firmafelter lægges på med det samme; stamdata flettes, når dokumentet åbnes.
+    return { buf: await udfyldFelter(await r.arrayBuffer(), {}, await firmaLayoutForSag(sagId)), version: 0 };
   }
 
   /** Finder en fil i sagens mapper ud fra filnavnet. */

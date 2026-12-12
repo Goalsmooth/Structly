@@ -13,6 +13,7 @@ import { filnavn, uploadMappe, uploadSti, kodNavn } from '@/lib/mappestruktur';
 import { tilPdf } from '@/lib/pdf-konvertering';
 import { naesteRevision } from '@/lib/revision';
 import { lavKontrolskema } from '@/lib/kontrolskema';
+import { firmaLayoutForSag } from '@/lib/firma';
 import {
   visNavn, type Indlaeg, type Kommentar, type Kontrol, type KontrolDokument, type Medlem, type Rolle,
 } from '@/lib/kontrol-felles';
@@ -130,7 +131,7 @@ export async function laasDokument(a: Adgang, kontrol: Kontrol, emne: Emne): Pro
       .not('revision', 'is', null).order('version', { ascending: false }).limit(1).maybeSingle();
     const { data: fil, error } = await sb.storage.from('dokumenter').download(v.sti);
     if (error || !fil) throw new Error(`${emne.kode} kunne ikke hentes.`);
-    const docx = await udfyldFelter(await fil.arrayBuffer(), feltvaerdier(sag, rev ?? undefined));
+    const docx = await udfyldFelter(await fil.arrayBuffer(), feltvaerdier(sag, rev ?? undefined), await firmaLayoutForSag(sag.id));
     pdf = await tilPdf(docx, 'docx', filnavn(sag.sagsnummer, emne.kode, dok.titel));
     version = v.version;
   } else {
@@ -176,7 +177,7 @@ export async function gemKontrolskema(sagId: string, af: string, note: string, u
   if (!sag || !data.kontrol) return;
   const nyRev = udgiv ? { revision: naesteRevision(rev?.revision), revisionsdato: new Date().toISOString().slice(0, 10) } : null;
   const skabelon = await readFile(path.join(process.cwd(), 'public', 'templates', `${SKEMA}.docx`));
-  const docx = await lavKontrolskema(skabelon, { sag, kontrol: data.kontrol, kontrollant, dokumenter: data.dokumenter, kommentarer: data.kommentarer, rev: nyRev ?? rev ?? undefined });
+  const docx = await lavKontrolskema(skabelon, { sag, kontrol: data.kontrol, kontrollant, dokumenter: data.dokumenter, kommentarer: data.kommentarer, rev: nyRev ?? rev ?? undefined, firma: await firmaLayoutForSag(sag.id) });
   const version = (seneste?.version ?? 0) + 1;
   const sti = `${sagId}/${SKEMA}/v${version}.docx`;
   const up = await sb.storage.from('dokumenter').upload(sti, docx, { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });

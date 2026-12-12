@@ -4,6 +4,7 @@
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Document as XDoc, type Element as XEl } from '@xmldom/xmldom';
 import { udfyldFelter } from '@/lib/felter';
+import type { FirmaLayout } from '@/lib/firma-felter';
 import { feltvaerdier, datoDK, type Sag } from '@/lib/sag';
 import {
   ALVORLIGHED, INDLAEG, kodeForMappe, sorterNr, type Kommentar, type Kontrol, type KontrolDokument,
@@ -13,6 +14,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 export type SkemaData = {
   sag: Sag;
+  firma?: FirmaLayout | null;
   kontrol: Kontrol;
   kontrollant: string;
   dokumenter: KontrolDokument[];
@@ -151,7 +153,7 @@ function overskrift(doc: XDoc, d: SkemaData) {
 
 export async function lavKontrolskema(skabelon: ArrayBuffer | Uint8Array, d: SkemaData): Promise<Uint8Array> {
   const felter = { ...feltvaerdier(d.sag, d.rev), Kontroldato: iso(d.kontrol.startet), Projektfase: d.kontrol.fase };
-  const udfyldt = await udfyldFelter(skabelon, felter);
+  const udfyldt = await udfyldFelter(skabelon, felter, d.firma);
   const zip = await JSZip.loadAsync(udfyldt);
   const doc = new DOMParser().parseFromString(await zip.file('word/document.xml')!.async('string'), 'text/xml');
   overskrift(doc, d);
