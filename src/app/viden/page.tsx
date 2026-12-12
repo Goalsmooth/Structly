@@ -8,9 +8,10 @@ export const maxDuration = 300;
 
 export default async function Viden() {
   const sb = await supabaseServer();
-  const { data: u } = await sb.auth.getUser();
+  // getClaims læser login-tokenet lokalt; getUser var et ekstra kald til Supabase, før listen kunne hentes.
+  const { data: c } = await sb.auth.getClaims();
   const [{ data: kilder }, { data: br18 }, { count }] = await Promise.all([
-    sb.from('viden_kilder').select('id, norm, kategori, titel, sti, sider, status, fejl, indekseret').eq('type', 'eget').eq('ejer', u.user!.id).order('kategori').order('norm'),
+    sb.from('viden_kilder').select('id, norm, kategori, titel, sti, sider, status, fejl, indekseret').eq('type', 'eget').eq('ejer', c!.claims.sub).order('kategori').order('norm'),
     sb.from('viden_status').select('vaerdi, opdateret').eq('noegle', 'br18').maybeSingle(),
     sb.from('viden_kilder').select('id', { count: 'exact', head: true }).eq('type', 'br18'),
   ]);

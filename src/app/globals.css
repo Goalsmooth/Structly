@@ -40,6 +40,12 @@ h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 .page { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
 
+/* Pladsholdere, mens en side hentes: vises med det samme, så et klik aldrig føles dødt */
+.skel { display: block; border-radius: 6px; background: linear-gradient(90deg, #ebebe8 0%, #f5f5f3 50%, #ebebe8 100%);
+  background-size: 200% 100%; animation: skel 1.2s ease-in-out infinite; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.papir { width: min(794px, calc(100% - 40px)); margin: 24px auto; padding: 72px 64px; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08); display: grid; gap: 14px; align-content: start; }
 /* Stifinder (sagens forside): adresselinje, kolonner som i Windows Stifinder, træk og slip, højreklik-menu */
 .btn.ikon { width: 36px; padding: 0; justify-content: center; }
 .btn.err { color: var(--err); }
