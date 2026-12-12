@@ -23,7 +23,7 @@ Regler:
 7. Alt du skriver gemmes som AI-udkast, som ingeniøren gennemlæser og godkender.
 8. Baggrundsviden: slå op i vidensbasen i stedet for at skrive efter hukommelsen. soeg_viden/hent_afsnit for brugerens eget materiale (Eurocodes, nationale annekser, anvisninger, tidligere sager, notater), soeg_br18/hent_br18_side for BR18. Søgningen forstår betydning, så spørg med almindelige ord på dansk eller engelsk; prøv gerne flere formuleringer. Brug "henvisning" (med afsnit og side) til selv at finde tilbage til stedet, og sæt "liste_henvisning" (uden sidetal) i afsnittets henvisninger. Findes noget ikke i vidensbasen, så skriv "[Mangler: <kilde> i vidensbasen]". Tidligere sager og stilforlæg er inspiration til formulering og opbygning; tal og forudsætninger derfra må ikke overføres til en ny sag.
 9. Når du nævner gældende normer, nationale annekser eller BR18-krav, så tjek dem mod BR18 (fx siden med nationale annekser), og skriv det, der gælder nu. Afviger sagens tekst fra det gældende, så sig det til brugeren.
-Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> hent_stilforlaeg for afsnittets emne -> slå normer og krav op -> stil spørgsmål -> gennemlæs udkastet -> skriv_afsnit med flere afsnit ad gangen -> ret kvalitetstjekkets advarsler.`;
+Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> se tegninger med vis_tegning -> hent_stilforlaeg for afsnittets emne -> slå normer og krav op -> stil spørgsmål -> gennemlæs udkastet -> skriv_afsnit med flere afsnit ad gangen -> ret kvalitetstjekkets advarsler.`;
 
 const INSTRUKTIONER = `${REGLER}
 
@@ -56,18 +56,24 @@ function server(ejer: string, origin: string) {
     inputSchema: { sag_id: z.string().uuid(), dokument: z.enum(koder) },
   }, kald((a) => api.listAfsnit(a.sag_id, a.dokument)));
   const blok = z.discriminatedUnion('type', [
-    z.object({ type: z.literal('afsnit'), tekst: z.string().min(1).describe('Ét naturligt tekstafsnit (2-5 sætninger, ét emne). Ingen kildehenvisninger.') }),
+    z.object({ type: z.literal('afsnit'), tekst: z.string().min(1).describe('Ét naturligt tekstafsnit (2-5 sætninger, ét emne). Ingen kildehenvisninger. Krydshenvisning til figur/tabel: {ref:id} giver nummeret, fx "jf. figur {ref:plan_stue}".') }),
     z.object({ type: z.literal('overskrift'), tekst: z.string().min(1), niveau: z.union([z.literal(1), z.literal(2), z.literal('unummereret')]).optional()
       .describe('1: nummereret underoverskrift (fx 2.3.1), 2: et niveau dybere, unummereret: underoverskrift i skabelonens stil. Ikke i afsnit med underafsnit.') }),
     z.object({ type: z.literal('liste'), punkter: z.array(z.string().min(1)).min(1), nummereret: z.boolean().optional().describe('true ved rækkefølge eller trin') }),
-    z.object({ type: z.literal('tabel'), raekker: z.array(z.array(z.string())).min(2).describe('Første række er kolonneoverskrifter'), titel: z.string().optional().describe('Fx "Tabel 2.1: Laster på tagkonstruktion"') }),
+    z.object({ type: z.literal('tabel'), raekker: z.array(z.array(z.string())).min(2).describe('Første række er kolonneoverskrifter'),
+      titel: z.string().optional().describe('Tabeltekst uden nummer, fx "Laster på tagkonstruktion". Nummeret (fx 2.1.1) sættes automatisk.'),
+      id: z.string().optional().describe('Id til krydshenvisning med {ref:id}, fx "laster_tag"') }),
     z.object({ type: z.literal('formel'), udtryk: z.string().min(1).describe('Lineær notation: M_{Ed} = \\frac{q_{d} L^{2}}{8}, \\gamma_{M0}, \\sqrt{x}, \\cdot, \\le'),
       nr: z.string().optional().describe('Formelnummer, fx "3.1"'),
       symboler: z.array(z.object({ symbol: z.string(), forklaring: z.string().describe('Forklaring med enhed, fx "regningsmæssigt moment [kNm]"') })).optional() }),
-    z.object({ type: z.literal('figur'), fil: z.string().describe('PNG fra sagens mapper'), tekst: z.string().optional().describe('Fx "Figur 1: Plan af stueetage"') }),
+    z.object({ type: z.literal('figur'), fil: z.string().describe('PNG, JPG eller PDF fra sagens mapper'),
+      tekst: z.string().optional().describe('Figurtekst uden nummer, fx "Plan af stueetage". Nummeret sættes automatisk.'),
+      id: z.string().optional().describe('Id til krydshenvisning med {ref:id}. Uden id bruges filnavnet.'),
+      side: z.number().int().min(1).optional().describe('PDF: siden, der skal bruges (standard 1)'),
+      udsnit: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional().describe('PDF: udsnit i % af siden [venstre, top, højre, bund], aflæst på gitteret fra vis_tegning, fx [10, 20, 60, 70]') }),
   ]);
   s.registerTool('skriv_afsnit', {
-    description: 'Skriver et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Brug "indhold" (en liste af blokke: afsnit, liste, overskrift, tabel, formel, figur) og "henvisninger" (samlet kildeliste nederst i afsnittet, uden sidetal). Dokumentmotoren sætter alt på brødtekstens venstrekant, laver lister, Word-formler med symbolforklaring, tabeller og henvisningslisten, normaliserer tal og enheder (12,5 kN) og fjerner sidetal fra henvisninger. Inden for en tekst: **fed**, _{x} sænket og ^{x} hævet skrift (γ_{M}, kN/m^{2}), [^tekst] fodnote. Et kvalitetstjek køres før gemning: kildehenvisninger i brødteksten stopper skrivningen; advarsler (lange tekstblokke, opremsninger i brødtekst, personlig form, terminologi, forkortelser) returneres og skal rettes. hele_afsnittet: true fjerner også skabelonens tabeller og eksempeltekst under feltet (se skabelonindhold_efter_teksten i list_afsnit). Bagudkompatibelt: "tekst" i stedet for indhold (linjer = afsnit, "- " punkter, "1. " nummererede punkter, "## Titel" underoverskrift, "| a | b |" tabel, "$$ udtryk $$ (nr)" formel med ":: symbol | forklaring" under, [figur: fil.png | Figur 1: tekst]); tekst "=" genskriver afsnittet med ny formatering.',
+    description: 'Skriver et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Brug "indhold" (en liste af blokke: afsnit, liste, overskrift, tabel, formel, figur) og "henvisninger" (samlet kildeliste nederst i afsnittet, uden sidetal). Dokumentmotoren sætter alt på brødtekstens venstrekant, laver lister, Word-formler med symbolforklaring, tabeller og henvisningslisten, normaliserer tal og enheder (12,5 kN) og fjerner sidetal fra henvisninger. Figurer (PNG, JPG eller et udsnit af en PDF-tegning) og tabeller får automatisk nummer og tekst i skabelonens stil; henvis til dem med {ref:id}. Inden for en tekst: **fed**, _{x} sænket og ^{x} hævet skrift (γ_{M}, kN/m^{2}), [^tekst] fodnote. Et kvalitetstjek køres før gemning: kildehenvisninger i brødteksten stopper skrivningen; advarsler (lange tekstblokke, opremsninger i brødtekst, personlig form, terminologi, forkortelser) returneres og skal rettes. hele_afsnittet: true fjerner også skabelonens tabeller og eksempeltekst under feltet (se skabelonindhold_efter_teksten i list_afsnit). Bagudkompatibelt: "tekst" i stedet for indhold (linjer = afsnit, "- " punkter, "1. " nummererede punkter, "## Titel" underoverskrift, "| a | b |" tabel, "$$ udtryk $$ (nr)" formel med ":: symbol | forklaring" under, [figur: fil.png | tekst #id] eller [figur: tegning.pdf#side=2&udsnit=10,20,60,70 | tekst], "Tabel: tekst #id" før en tabel, {ref:id}); tekst "=" genskriver afsnittet med ny formatering.',
     inputSchema: {
       sag_id: z.string().uuid(),
       dokument: z.enum(koder),
@@ -82,6 +88,24 @@ function server(ejer: string, origin: string) {
       ignorer_fejl: z.boolean().optional().describe('Kun hvis brugeren udtrykkeligt beder om at gemme trods kvalitetstjekkets fejl.'),
     },
   }, kald((a) => api.skrivAfsnit(a.sag_id, a.dokument, a.afsnit, a.note, a.ignorer_fejl)));
+
+  s.registerTool('vis_tegning', {
+    description: 'Viser en tegning (PDF) eller et billede (PNG/JPG) fra sagens mapper, så du kan se den. PDF-sider vises med et rødt gitter for hver 10 %, så du kan aflæse et udsnit [venstre, top, højre, bund] til en figur i skriv_afsnit. Angiv udsnit for at zoome ind og finjustere.',
+    inputSchema: {
+      sag_id: z.string().uuid(),
+      fil: z.string().describe('Filnavn i sagens mapper, fx "A-101 Plan stue.pdf"'),
+      side: z.number().int().min(1).optional(),
+      udsnit: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
+    },
+  }, async (a) => {
+    try {
+      const v = await api.visTegning(a.sag_id, a.fil, a.side ?? 1, a.udsnit ?? null);
+      return { content: [
+        { type: 'text' as const, text: JSON.stringify({ fil: a.fil, side: a.side ?? 1, sider: v.sider, udsnit: a.udsnit ?? [0, 0, 100, 100] }) },
+        { type: 'image' as const, data: Buffer.from(v.billede).toString('base64'), mimeType: v.mime },
+      ] };
+    } catch (e) { return fejl(e); }
+  });
 
   s.registerTool('hent_stilforlaeg', {
     description: 'Henter uddrag af ingeniørens egne rapporter (vidensbasens kategorier "Stilforlæg / eksempelrapport" og "Tidligere sag") om et emne, så teksten kan skrives i samme tone, opbygning og terminologi. Brug før skriv_afsnit. Tal, laster og forudsætninger må aldrig overføres.',

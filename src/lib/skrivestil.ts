@@ -31,7 +31,7 @@ const ENHED = `(?:${ENHEDER.join('|')})`;
 /** Mellemrum (hårdt, så tal og enhed ikke skilles ved linjeskift), decimalkomma og hævet skrift i m2, mm4 osv.
  *  Rører kun tal, der står foran en enhed, så afsnitsnumre (6.3.2) og dokumentkoder (A1.1) ikke ændres. */
 export function normaliserTal(linje: string): string {
-  if (/^\$\$/.test(linje.trim())) return linje; // formler skrives som de er
+  if (/^(\$\$|\[figur:)/.test(linje.trim())) return linje; // formler og figurer skrives som de er
   const enhed = new RegExp(`(?<![\\d.,])(\\d+)(?:([.,])(\\d+))?[ \\u00A0]?(${ENHED})(?![\\p{L}\\d^])`, 'gu');
   let s = linje.replace(enhed, (_m, heltal: string, sep: string | undefined, dec: string | undefined, e: string) => {
     // "1.250 kN" er tusindtalsseparator på dansk og bevares; ellers bliver punktum til komma.
@@ -73,12 +73,13 @@ export type Blok =
   | { type: 'afsnit'; tekst: string }
   | { type: 'overskrift'; tekst: string; niveau?: 1 | 2 | 'unummereret' }
   | { type: 'liste'; punkter: string[]; nummereret?: boolean }
-  | { type: 'tabel'; raekker: string[][]; titel?: string }
+  | { type: 'tabel'; raekker: string[][]; titel?: string; id?: string }
   | { type: 'formel'; udtryk: string; nr?: string; symboler?: { symbol: string; forklaring: string }[] }
-  | { type: 'figur'; fil: string; tekst?: string };
+  | { type: 'figur'; fil: string; tekst?: string; id?: string; side?: number; udsnit?: [number, number, number, number] };
 
 export const HENVISNINGER_OVERSKRIFT = 'Henvisninger';
 const enLinje = (s: string) => s.replace(/\s*\n\s*/g, ' ').trim();
+const idAf = (s: string) => s.replace(/^#/, '').replace(/[^A-Za-z0-9]+/g, '_').slice(0, 30);
 
 /** Oversætter blokke og henvisninger til dokumentmotorens tekstformat. */
 export function blokkeTilTekst(indhold: Blok[] = [], henvisninger: string[] = []): string {
@@ -88,12 +89,16 @@ export function blokkeTilTekst(indhold: Blok[] = [], henvisninger: string[] = []
     else if (b.type === 'overskrift') ud.push(`${b.niveau === 2 ? '###' : b.niveau === 'unummereret' ? '####' : '##'} ${enLinje(b.tekst)}`);
     else if (b.type === 'liste') b.punkter.map(enLinje).filter(Boolean).forEach((p, i) => ud.push(b.nummereret ? `${i + 1}. ${p}` : `- ${p}`));
     else if (b.type === 'tabel') {
-      if (b.titel) ud.push(/^Tabel\s+[\d.]+[:.]/.test(b.titel) ? b.titel : `Tabel 1: ${b.titel}`);
+      if (b.titel || b.id) ud.push(`Tabel: ${enLinje(b.titel ?? '').replace(/^Tabel\s*[\d.]*\s*[:.]?\s*/i, '')}${b.id ? ` #${idAf(b.id)}` : ''}`);
       for (const r of b.raekker) ud.push(`| ${r.map((c) => enLinje(c).replace(/\|/g, '/')).join(' | ')} |`);
     } else if (b.type === 'formel') {
       ud.push(`$$ ${enLinje(b.udtryk)} $$${b.nr ? ` (${b.nr.replace(/^\(|\)$/g, '')})` : ''}`);
       for (const s of b.symboler ?? []) ud.push(`:: ${enLinje(s.symbol)} | ${enLinje(s.forklaring)}`);
-    } else if (b.type === 'figur') ud.push(`[figur: ${b.fil}${b.tekst ? ` | ${enLinje(b.tekst)}` : ''}]`);
+    } else if (b.type === 'figur') {
+      const frag = [b.side ? `side=${b.side}` : '', b.udsnit ? `udsnit=${b.udsnit.join(',')}` : ''].filter(Boolean).join('&');
+      const tekst = `${enLinje(b.tekst ?? '')}${b.id ? ` #${idAf(b.id)}` : ''}`.trim();
+      ud.push(`[figur: ${b.fil}${frag ? `#${frag}` : ''}${tekst ? ` | ${tekst}` : ''}]`);
+    }
   }
   const h = henvisningsliste(henvisninger);
   if (h.length) ud.push(`#### ${HENVISNINGER_OVERSKRIFT}`, ...h.map((x) => `- ${x}`));
@@ -134,7 +139,7 @@ export function kvalitetstjek(tekst: string): Tjek {
   const linjer = tekst.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
   const hIdx = linjer.findIndex((l) => new RegExp(`^####\\s+${HENVISNINGER_OVERSKRIFT}$`).test(l));
   const brød = (hIdx >= 0 ? linjer.slice(0, hIdx) : linjer)
-    .filter((l) => !/^(#{2,4}\s|\||\$\$|::|\[figur:|Tabel\s+[\d.]+[:.])/.test(l));
+    .filter((l) => !/^(#{2,4}\s|\||\$\$|::|\[figur:|Tabel\s*[\d.]*\s*:)/.test(l));
   const afsnit = brød.filter((l) => !/^(?:[-•–*]|\d+[.)])\s+/.test(l));
 
   for (const l of brød) {
@@ -178,4 +183,5 @@ F. Tal og enheder: SI-enheder, decimalkomma og mellemrum før enheden (12,5 kN, 
 G. Formler skrives som blok "formel" (ægte Word-formel) med udtryk i lineær form, fx "M_{Ed} = \\frac{q_{d} L^{2}}{8}", eventuelt nr "3.1", og en symbolforklaring (symbol og forklaring med enhed). Brug ikke formler i brødteksten.
 H. Brug strukturen i skriv_afsnit (indhold + henvisninger) frem for fri tekst. Teksten placeres automatisk på brødtekstens venstrekant; brug aldrig mellemrum, tabulatorer eller tegn til at rykke tekst ind.
 I. Stilforlæg: hent_stilforlaeg viser uddrag af ingeniørens egne rapporter. Efterlign tone, opbygning og formuleringer; tal, laster og forudsætninger må aldrig overføres.
-J. Læs teksten igennem før skriv_afsnit for tone, gentagelser og sammenhæng. skriv_afsnit kører et kvalitetstjek: fejl stopper skrivningen, og advarsler skal rettes med en ny skrivning.`;
+J. Figurer og tabeller nummereres automatisk ("Figur 3", "Tabel 2.1.1"); skriv aldrig selv nummeret. Giv dem et id og henvis i teksten med {ref:id}, fx "Bygningens opbygning fremgår af figur {ref:plan_stue}." En figur uden id kan henvises til med filnavnet, fx {ref:plan_stue.png}. Se en tegning med vis_tegning, før du vælger side og udsnit.
+K. Læs teksten igennem før skriv_afsnit for tone, gentagelser og sammenhæng. skriv_afsnit kører et kvalitetstjek: fejl stopper skrivningen, og advarsler skal rettes med en ny skrivning.`;

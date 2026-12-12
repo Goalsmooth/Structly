@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
 import { figurFiler, laesAfsnit, skabelonEfter, skrivAfsnit } from '@/lib/docx-afsnit';
 import { ALLE_MAPPER, kodNavn, uploadMappe } from '@/lib/mappestruktur';
+import { billedtype, laesSpec, pdfSomPng } from '@/lib/pdf-billede';
 import { blokkeTilTekst, kvalitetstjek, normaliserTal, samlHenvisninger, type Blok } from '@/lib/skrivestil';
 
 export type AfsnitInput = { tag: string; tekst?: string; indhold?: Blok[]; henvisninger?: string[]; hele_afsnittet?: boolean };
@@ -51,25 +52,48 @@ export function agentApi(ejer: string, origin: string) {
     return { buf: new Uint8Array(await r.arrayBuffer()), version: 0 };
   }
 
-  /** Henter PNG-figurer, som brugeren har lagt i sagens mapper, ud fra filnavn. */
-  async function figurer(sagId: string, filer: string[]) {
+  /** Finder en fil i sagens mapper ud fra filnavnet. */
+  async function sagsfil(sagId: string, fil: string): Promise<Uint8Array | null> {
+    for (const mappe of ALLE_MAPPER) {
+      const dir = uploadMappe(sagId, mappe);
+      const { data } = await db.storage.from('dokumenter').list(dir, { search: kodNavn(fil) });
+      if (!data?.some((o) => o.name === kodNavn(fil))) continue;
+      const { data: blob } = await db.storage.from('dokumenter').download(`${dir}/${kodNavn(fil)}`);
+      if (blob) return new Uint8Array(await blob.arrayBuffer());
+    }
+    return null;
+  }
+
+  /** Henter figurer fra sagens mapper: PNG/JPG direkte, PDF-tegninger som en side eller et udsnit af en side. */
+  async function figurer(sagId: string, specs: string[]) {
     const ud: Record<string, Uint8Array> = {};
-    for (const fil of [...new Set(filer)]) {
-      if (!/\.png$/i.test(fil)) throw new Error(`Figuren "${fil}" skal være en PNG-fil.`);
-      let fundet = false;
-      for (const mappe of ALLE_MAPPER) {
-        const dir = uploadMappe(sagId, mappe);
-        const { data } = await db.storage.from('dokumenter').list(dir, { search: kodNavn(fil) });
-        if (!data?.some((o) => o.name === kodNavn(fil))) continue;
-        const { data: blob } = await db.storage.from('dokumenter').download(`${dir}/${kodNavn(fil)}`);
-        if (blob) { ud[fil] = new Uint8Array(await blob.arrayBuffer()); fundet = true; break; }
-      }
-      if (!fundet) throw new Error(`Figuren "${fil}" findes ikke i sagens mapper. Upload den under "Mapper og filer" først.`);
+    for (const spec of [...new Set(specs)]) {
+      const { fil, side, udsnit } = laesSpec(spec);
+      if (!/\.(png|jpe?g|pdf)$/i.test(fil)) throw new Error(`Figuren "${fil}" skal være PNG, JPG eller PDF.`);
+      const data = await sagsfil(sagId, fil);
+      if (!data) throw new Error(`Figuren "${fil}" findes ikke i sagens mapper. Upload den under "Mapper og filer" først.`);
+      if (/\.pdf$/i.test(fil)) ud[spec] = (await pdfSomPng(data, side, udsnit)).png;
+      else if (billedtype(data)) ud[spec] = data;
+      else throw new Error(`"${fil}" er ikke et gyldigt PNG- eller JPG-billede.`);
     }
     return ud;
   }
 
   return {
+    /** Viser en tegning eller et billede fra sagens mapper til agenten, med gitter i % til at vælge et udsnit. */
+    async visTegning(sagId: string, fil: string, side = 1, udsnit: [number, number, number, number] | null = null) {
+      await sag(sagId);
+      const data = await sagsfil(sagId, fil);
+      if (!data) throw new Error(`"${fil}" findes ikke i sagens mapper.`);
+      if (!/\.pdf$/i.test(fil)) {
+        const t = billedtype(data);
+        if (!t) throw new Error('Kun PDF, PNG og JPG kan vises.');
+        return { billede: data, mime: `image/${t}`, sider: 1 };
+      }
+      const { png, sider } = await pdfSomPng(data, side, udsnit, 1600, true);
+      return { billede: png, mime: 'image/png', sider };
+    },
+
     async listSager() {
       const { data } = await db.from('sager').select('id, navn, sagsnummer, adresse, opdateret').eq('ejer', ejer).order('opdateret', { ascending: false });
       return data ?? [];
@@ -135,7 +159,7 @@ export function agentApi(ejer: string, origin: string) {
       });
       if (fejl.length && !ignorerFejl) throw new Error(`Teksten blev ikke gemt. Ret følgende og skriv igen:\n- ${fejl.join('\n- ')}`);
       const billeder = await figurer(sagId, afsnit.flatMap((a) => figurFiler(a.tekst)));
-      const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder,
+      const { docx: ny, ukendte, ukendteHenvisninger } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder,
         afsnit.filter((a) => a.hele_afsnittet).map((a) => a.tag));
       if (ukendte.length) throw new Error(`Ukendte afsnit: ${ukendte.join(', ')}. Brug list_afsnit for gyldige tags.`);
       const nyVersion = version + 1;
@@ -146,6 +170,7 @@ export function agentApi(ejer: string, origin: string) {
         note: note ?? `AI-udkast: ${afsnit.map((a) => a.tag.replace('afsnit:', '')).join(', ')}` });
       if (error) throw new Error('Versionen kunne ikke registreres.');
       return { dokument: kode, version: nyVersion, skrevne_afsnit: afsnit.length, status: 'Gemt som AI-udkast. Ingeniøren skal gennemlæse det i Structly.',
+        ...(ukendteHenvisninger.length ? { ukendte_henvisninger: `{ref:…} peger på noget, der ikke findes i dokumentet endnu: ${ukendteHenvisninger.join(', ')}. Vises som [?] indtil figuren/tabellen er skrevet.` } : {}),
         ...(Object.keys(kvalitet).length ? { kvalitetstjek: kvalitet, naeste_skridt: 'Ret advarslerne og skriv afsnittene igen.' } : {}) };
     },
   };
