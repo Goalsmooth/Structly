@@ -9,14 +9,16 @@ import { SealCheck } from '@phosphor-icons/react';
 import { DOKUMENTER } from '@/lib/dokumenter';
 import { kandidater } from '@/lib/kontrol-kandidater';
 import { UdgivDialog } from '@/components/UdgivDialog';
+import { Underskrift } from '@/components/Underskrift';
+import { underskrifterFor, type UnderskriftKort } from '@/lib/underskrift-felles';
 import type { Sag } from '@/lib/sag';
 import { aendretDato, seneste, udgivet, type Upload, type Version } from './sagsfiler';
 import { Stifinder, type KontrolInfo } from './Stifinder';
 import { SagFaner } from './SagFaner';
 
-type Props = { sag: Sag; versioner: Version[]; uploads: Upload[]; kontrol: KontrolInfo; aabne: number };
+type Props = { sag: Sag; versioner: Version[]; uploads: Upload[]; kontrol: KontrolInfo; aabne: number; underskrifter: UnderskriftKort[]; mig: string };
 
-export function SagVisning({ sag, versioner, uploads, kontrol, aabne }: Props) {
+export function SagVisning({ sag, versioner, uploads, kontrol, aabne, underskrifter, mig }: Props) {
   const mappe = useSearchParams().get('mappe');
   const [vis, setVis] = useState<'dokumenter' | 'filer'>(mappe ? 'filer' : 'dokumenter');
   useEffect(() => { if (location.hash === '#filer') setVis('filer'); }, []);
@@ -29,13 +31,13 @@ export function SagVisning({ sag, versioner, uploads, kontrol, aabne }: Props) {
       <SagFaner sagId={sag.id} aktiv={vis} aabne={aabne} onSkift={skift} />
       {vis === 'filer'
         ? <Stifinder sag={sag} versioner={versioner} uploads={uploads} kontrol={kontrol} />
-        : <Dokumenter sag={sag} versioner={versioner} uploads={uploads} kontrol={kontrol} />}
+        : <Dokumenter sag={sag} versioner={versioner} uploads={uploads} kontrol={kontrol} underskrifter={underskrifter} mig={mig} />}
     </>
   );
 }
 
 /** Alle sagens dokumenter i én liste med status. Ét klik åbner dokumentet. */
-function Dokumenter({ sag, versioner, uploads, kontrol }: Omit<Props, 'aabne'>) {
+function Dokumenter({ sag, versioner, uploads, kontrol, underskrifter, mig }: Omit<Props, 'aabne'>) {
   const router = useRouter();
   const [udgiv, setUdgiv] = useState(false);
   const kand = useMemo(() => (udgiv ? kandidater(versioner, uploads, kontrol.dokumenter) : []), [udgiv, versioner, uploads, kontrol.dokumenter]);
@@ -75,12 +77,19 @@ function Dokumenter({ sag, versioner, uploads, kontrol }: Omit<Props, 'aabne'>) 
         </li>
         {DOKUMENTER.map((d) => {
           const s = status(d.kode);
+          const u = udgivet(versioner, d.kode);
           const href = `/sager/${sag.id}/${encodeURIComponent(d.kode)}`;
           return (
             <li key={d.kode} className="dl-raekke">
               <strong className="num">{d.kode}</strong>
               <Link className="dl-aabn" href={href}>{d.titel}</Link>
-              <span><span className={`maerke ${s.klasse}`}>{s.tekst}</span></span>
+              <span className="dl-status">
+                <span className={`maerke ${s.klasse}`}>{s.tekst}</span>
+                {u && s.klasse === 'ok' && (
+                  <Underskrift sagId={sag.id} kode={d.kode} revision={u.revision!} mig={mig} kanUnderskrive
+                    underskrifter={underskrifterFor(underskrifter, d.kode, u.version)} />
+                )}
+              </span>
               <span className="dl-bred muted num">{aendretDato(seneste(versioner, d.kode)?.oprettet)}</span>
               <Link className="dl-handling" href={href}>{s.handling}</Link>
             </li>

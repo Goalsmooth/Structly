@@ -24,6 +24,10 @@ import type { Upload } from '../sagsfiler';
 import {
   afslutRunde, besvar, godkend, opretKommentar, retKommentar, saetGennemgaaet, sendTilbage, vurder,
 } from './actions';
+import { Underskrift } from '@/components/Underskrift';
+import type { UnderskriftKort } from '@/lib/underskrift-felles';
+
+const SKEMA_KODE = 'B3.1.1.1';
 
 type Dok = KontrolDokument & { url: string; forrigeUrl: string | null };
 type Props = {
@@ -38,6 +42,8 @@ type Props = {
   afsnit: Record<string, { nr: string; titel: string }[]>;
   versioner: { kode: string; version: number }[];
   uploads: Upload[];
+  /** Det udgivne kontrolskema og dets underskrifter (vises, når kontrollen er godkendt). */
+  skema: { revision: string; underskrifter: UnderskriftKort[] } | null;
 };
 type Kladde = Markering & { dokumentId: string | null } | { dokumentId: string | null; side: null; rects: null; citat: null; afsnit: null };
 
@@ -170,6 +176,10 @@ export function KontrolSide(p: Props) {
             {k.status === 'godkendt' ? <><SealCheck size={18} aria-hidden className="ok" /> Godkendt {k.godkendt ? kortDato(k.godkendt) : ''}</>
               : erKontrollant ? 'Hos de udførende' : `Hos ${kontrollantNavn ?? 'kontrollanten'}`}
           </span>
+        )}
+        {k?.status === 'godkendt' && p.skema && (
+          <Underskrift sagId={p.sag.id} kode={SKEMA_KODE} revision={p.skema.revision} underskrifter={p.skema.underskrifter}
+            mig={p.mig} kanUnderskrive primary={!p.skema.underskrifter.some((u) => u.bruger === p.mig)} />
         )}
       </header>
 

@@ -11,6 +11,7 @@ import type { Sag } from '@/lib/sag';
 import type { Upload, Version } from './sagsfiler';
 import type { KontrolInfo } from './Stifinder';
 import { SagVisning } from './SagVisning';
+import { underskrifterPaaSag } from '@/lib/underskrift';
 import { Personer } from './Personer';
 
 // Sagens forside: dokumentlisten med status, og under fanen Filer stifinderen med mappestrukturen.
@@ -22,13 +23,14 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
   if (!a) notFound();
   // Kontrollanten ser kun kontroludgaverne.
   if (a.rolle === 'kontrollant') redirect(`/sager/${id}/kontrol`);
-  const [{ data: sag }, { data: versioner }, uploads, kontrol, folk] = await Promise.all([
+  const [{ data: sag }, { data: versioner }, uploads, kontrol, folk, underskrifter] = await Promise.all([
     Promise.resolve({ data: a.sag as Sag | null }),
     sb.from('dokumentversioner').select('kode, version, sti, kilde, oprettet, revision, revisionsdato')
       .eq('sag_id', id).order('version', { ascending: false }),
     hentUploads(sb, id),
     hentKontrolInfo(id),
     medlemmer(id).catch(() => [] as Medlem[]),
+    underskrifterPaaSag(id),
   ]);
   if (!sag) notFound();
   const k = kontrol.kontrol;
@@ -66,7 +68,7 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
             </Link>
           </div>
         )}
-        <SagVisning sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} kontrol={info} aabne={kontrol.aabne} />
+        <SagVisning sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} kontrol={info} aabne={kontrol.aabne} underskrifter={underskrifter} mig={a.bruger.id} />
       </main>
     </>
   );
