@@ -1,7 +1,7 @@
 // Fælles hjælpere til sagens filer i browseren: Word-dokumenter med stamdata og ZIP af hele mappestrukturen.
 import JSZip from 'jszip';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { findDokument, skabelonSti } from '@/lib/dokumenter';
+import { findDokument } from '@/lib/dokumenter';
 import { MAPPER, filnavn, uploadSti } from '@/lib/mappestruktur';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 import { udfyldFelter } from '@/lib/felter';
@@ -36,7 +36,10 @@ export async function dokumentFil(sb: SupabaseClient, sag: Sag, versioner: Versi
     if (error || !data) throw new Error(kode);
     buf = await data.arrayBuffer();
   } else {
-    buf = await (await fetch(skabelonSti(kode))).arrayBuffer();
+    // Skabelonen flettes på serveren, så firmaets logo og brevpapir kommer med.
+    const res = await fetch(`/sager/${sag.id}/skabelon/${encodeURIComponent(kode)}`);
+    if (!res.ok) throw new Error(kode);
+    return new Uint8Array(await res.arrayBuffer());
   }
   const rev = udgivet(versioner, kode);
   return udfyldFelter(buf, feltvaerdier(sag, v?.revision ? v : rev ?? undefined));

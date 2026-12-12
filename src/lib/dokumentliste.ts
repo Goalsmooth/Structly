@@ -4,6 +4,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DOKUMENTER, findDokument } from './dokumenter';
 import { datoDK, type Sag } from './sag';
+import { firmaLayoutForSag } from './firma';
 
 export type Firma = { kort: string; navn: string };
 export type Post = {
@@ -28,7 +29,6 @@ export type Raekke = Post & {
   historik: { revision: string; dato: string; note: string | null }[];
 };
 
-export const STANDARD_FIRMAER: Firma[] = [{ kort: 'AFM RI', navn: 'AFM Rådgivende Ingeniører A/S' }];
 
 export { naesteRevision } from './revision';
 
@@ -69,6 +69,13 @@ const STANDARD: Skabelonraekke[] = [
   { type: 'dokument', afsnitsnr: 'N.01', titel: 'Starterklæring' },
 ];
 
+/** Sagens eget firma fra firmaprofilen, når dokumentlisten ikke har sine egne firmaer. */
+async function standardFirmaer(sagId: string): Promise<Firma[]> {
+  const f = await firmaLayoutForSag(sagId);
+  const navn = f?.profil.navn.trim();
+  return navn ? [{ kort: f!.profil.kort.trim() || navn, navn }] : [];
+}
+
 /** Henter sagens dokumentliste og opretter standardlisten første gang. */
 export async function hentDokumentliste(sb: SupabaseClient, sagId: string) {
   const [liste, poster, versioner, historik] = await Promise.all([
@@ -89,7 +96,7 @@ export async function hentDokumentliste(sb: SupabaseClient, sagId: string) {
     p = (ny.data as Post[]).sort((a, b) => a.nr - b.nr);
   }
   return {
-    firmaer: ((liste.data?.firmaer as Firma[] | undefined) ?? STANDARD_FIRMAER),
+    firmaer: (liste.data?.firmaer as Firma[] | undefined)?.length ? (liste.data!.firmaer as Firma[]) : await standardFirmaer(sagId),
     poster: p,
     versioner: (versioner.data ?? []) as Version[],
     historik: (historik.data ?? []) as Historik[],

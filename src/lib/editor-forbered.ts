@@ -5,6 +5,7 @@ import path from 'node:path';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { supabaseServer } from '@/lib/supabase/server';
 import { udfyldFelter } from '@/lib/felter';
+import { firmaLayoutForSag } from '@/lib/firma';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 import { ONLYOFFICE_URL, signer } from '@/lib/onlyoffice';
 
@@ -30,6 +31,7 @@ type Input = {
  */
 export async function forberedEditor({ sag, kode, sti, rev, filnavn, bruger, origin }: Input): Promise<EditorOpsaetning> {
   if (!ONLYOFFICE_URL) throw new Error('ONLYOFFICE_URL mangler');
+  const firma = firmaLayoutForSag(sag.id); // hentes samtidig med dokumentet
   let kilde: ArrayBuffer | Buffer;
   if (sti) {
     const { data, error } = await (await supabaseServer()).storage.from('dokumenter').download(sti);
@@ -38,7 +40,7 @@ export async function forberedEditor({ sag, kode, sti, rev, filnavn, bruger, ori
   } else {
     kilde = await readFile(path.join(process.cwd(), 'public', 'templates', `${kode}.docx`));
   }
-  const fil = await udfyldFelter(kilde, feltvaerdier(sag, rev ?? undefined));
+  const fil = await udfyldFelter(kilde, feltvaerdier(sag, rev ?? undefined), await firma);
 
   const key = randomUUID();
   const editorSti = `_editor/${key}.docx`;

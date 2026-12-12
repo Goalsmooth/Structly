@@ -7,6 +7,7 @@ import { a0Filnavn, beregnRaekker, hentDokumentliste } from '@/lib/dokumentliste
 import { a0Pdf, a0Word } from '@/lib/dokumentliste-eksport';
 import { a0Excel } from '@/lib/dokumentliste-excel';
 import type { Sag } from '@/lib/sag';
+import { firmaLayoutForSag } from '@/lib/firma';
 
 export const runtime = 'nodejs';
 
@@ -42,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   let fil: Buffer;
   try {
     if (format === 'xlsx') {
-      fil = await a0Excel(await skabelon(req), data);
+      fil = await a0Excel(await skabelon(req), data, await firmaLayoutForSag(id));
     } else {
       fil = await a0Word(data);
       if (format === 'pdf') fil = await a0Pdf(fil, navn);

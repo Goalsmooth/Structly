@@ -3,6 +3,8 @@ import 'server-only';
 // afkrydsningsfelterne i "Udsendt" og al formatering bevares (ExcelJS taber dem).
 import JSZip from 'jszip';
 import { a0Hoved, type A0Data } from './dokumentliste-eksport';
+import { brugFirmaExcel } from './brevpapir';
+import type { FirmaLayout } from './firma-felter';
 
 const xesc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const KOLS = 'ABCDEFGHIJ';
@@ -30,8 +32,9 @@ const tekst = async (zip: JSZip, sti: string) => {
   return f.async('string');
 };
 
-export async function a0Excel(skabelon: ArrayBuffer | Buffer, d: A0Data): Promise<Buffer> {
+export async function a0Excel(skabelon: ArrayBuffer | Buffer, d: A0Data, firma?: FirmaLayout | null): Promise<Buffer> {
   const zip = await JSZip.loadAsync(skabelon);
+  if (firma) await brugFirmaExcel(zip, firma);
   const h = a0Hoved(d);
   const { sag } = d;
 

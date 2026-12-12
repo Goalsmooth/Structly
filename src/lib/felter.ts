@@ -2,6 +2,7 @@
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Document as XDoc, type Element as XEl } from '@xmldom/xmldom';
 import { brugSkrifttype } from '@/lib/skrifttype';
+import { firmaFelter, type FirmaLayout } from '@/lib/firma-felter';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
@@ -16,8 +17,18 @@ function skjulRamme(doc: XDoc, pr: XEl): boolean {
   return true;
 }
 
-export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Record<string, string>): Promise<Uint8Array> {
+/**
+ * Udfylder felterne med vaerdier. Med firma lægges firmaets logo, farve og brevpapir også på, og firmafelterne
+ * (Firmanavn, Firmaadresse …) udfyldes. Uden firma bevarer firmafelterne deres tekst (fx ved gem i editoren).
+ */
+export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Record<string, string>, firma?: FirmaLayout | null): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(buf);
+  if (firma) {
+    // Brevpapirkoden indlæses kun på serveren, når der er et firma, så browserens fletning forbliver lille.
+    const { brugFirma } = await import('@/lib/brevpapir');
+    await brugFirma(zip, firma);
+    vaerdier = { ...firmaFelter(firma.profil), ...vaerdier };
+  }
   for (const navn of Object.keys(zip.files).filter((n) => DELE.test(n))) {
     const doc = new DOMParser().parseFromString(await zip.file(navn)!.async('string'), 'text/xml');
     // Fast liste: xmldoms lister er "levende" og gennemløber hele dokumentet igen ved hver ændring,

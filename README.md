@@ -74,6 +74,14 @@ Siden `/sager/[id]/dokumentliste`. Listen oprettes første gang ud fra A0-skabel
 ## Skabeloner (fase 2)
 Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (beholder indholdet, fjerner kun de gule SBi 271-vejledningsbokse, sætter indholdsfortegnelsen på egen side og laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
 
+## Firma, logo og brevpapir
+Siden "Firma" (`/firma`, i profilmenuen). Hver bruger hører til ét firma (`firmaer`, `firma_medlemmer`); det oprettes automatisk første gang.
+- **Skabelonerne er neutrale** (`tools/neutraliser_skabeloner.py`): logoer er pladsholderen "Firmalogo", adresse og sidefod er felterne Firmanavn, Firma_kort, Firmaadresse, Firmapostby, Firmatelefon, Firmaemail, Firmaweb og Firmasidefod, og overskrifternes farve er `1F3A5F`.
+- **Ved fletning** (`udfyldFelter(buf, værdier, firma)` → `src/lib/brevpapir.ts`) byttes logoet ind (proportionerne bevares i pladsholderens ramme), farven skiftes, og firmafelterne udfyldes. Har firmaet uploadet brevpapir (DOCX), bruges dets sidehoved på forsiden og dets sidefod på alle sider (med billeder, typografier og "Side X af Y", hvis sidefoden mangler sidetal). Delene får faste navne (`header_firma1.xml` osv.), så fletningen kan gentages.
+- Firmaet for en sag er sagsejerens firma (`firmaLayoutForSag`). A0 i Excel får logo og farve (`brugFirmaExcel`), og A0's firmaliste starter med firmaets navn og forkortelse.
+- Filerne ligger i den private bucket `firma` under `<firma-id>/`. Browseren lægger filer op med en signeret adresse; serveren gemmer logoet som PNG.
+- Opsætning: kør `supabase/migrations/0012_firma.sql`.
+
 ## Sagens stifinder
 Når en sag åbnes, vises sagens faste mappestruktur (`src/lib/mappestruktur.ts`) som i Windows Stifinder (`src/app/sager/[id]/Stifinder.tsx`).
 - Adresselinje med brødkrummesti og "Op"-knap. Mappen står i adressen (`?mappe=…`), så tilbage-knappen og links virker.
