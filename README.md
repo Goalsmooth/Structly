@@ -48,12 +48,12 @@ Licens: Community-udgaven er gratis (AGPL, op til 20 samtidige forbindelser). Fl
 - Alt agenten skriver gemmes som ny version med `kilde = 'ai'` og vises som AI-udkast i editoren.
 - Kræver `SUPABASE_SERVICE_ROLE_KEY` som hemmelig miljøvariabel i Vercel.
 
-## Vidensbase (Eurocode og BR18)
-Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_normer`, `soeg_eurocode`, `hent_afsnit`, `soeg_br18` og `hent_br18_side`.
-- **Eurocodes**: brugeren uploader egne PDF'er. De ligger privat i bucket `viden` under `<ejer>/` og må aldrig committes (licenserede). Teksten læses med `unpdf`, deles op ved afsnitsoverskrifter (6.3.2.1, Annex B) og gemmes i `viden_afsnit` med norm, afsnit og side. Normens betegnelse læses fra forsiden og kan rettes.
-- **BR18**: `src/lib/viden/br18.ts` henter kravsiderne fra forsiden af bygningsreglementet.dk plus siderne i `EKSTRA_SIDER` (nationale annekser, vejledninger til kap. 15) og indekserer PDF'erne. En ny PDF-adresse betyder ny tekst; afløste udgaver slettes. Kører hver nat via Vercel Cron (`/api/viden/br18`) og kan startes med "Hent BR18 nu".
-- **Søgning**: Postgres-fritekst (engelsk + dansk), funktionen `soeg_viden`. Agenten slår selv op og henviser fx "DS/EN 1993-1-1, afsnit 6.3.2, s. 61".
-- Opsætning: kør `supabase/migrations/0004_vidensbase.sql`, og sæt `CRON_SECRET` i Vercel (en lang tilfældig tekst).
+## Vidensbase (baggrundsviden og BR18)
+Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_kilder`, `soeg_viden`, `hent_afsnit`, `soeg_br18` og `hent_br18_side`.
+- **Eget materiale**: PDF, Word (.docx) og tekst (.txt, .md) med en kategori (Eurocode / norm, anvisning, tidligere sag, notat, produktblad, andet). Filerne ligger privat i bucket `viden` under `<ejer>/` og må aldrig committes (normer er licenserede). Teksten deles op ved overskrifter (6.3.2.1, Annex B, Word-overskrifter) og gemmes i `viden_afsnit` med kilde, afsnit og side. Normers betegnelse læses fra forsiden og kan rettes.
+- **BR18**: `src/lib/viden/br18.ts` henter kravsiderne fra forsiden af bygningsreglementet.dk plus siderne i `EKSTRA_SIDER` (nationale annekser, vejledninger til kap. 15) og indekserer PDF'erne. En ny PDF-adresse betyder ny tekst; afløste udgaver slettes. Kører hver nat via Vercel Cron (`/api/viden/br18`), som også giver gammelt materiale embeddings, og kan startes med "Hent BR18 nu".
+- **Søgning (RAG, hybrid)**: `soeg_viden` i Postgres lægger ordsøgning (engelsk + dansk) og semantisk søgning (embeddings i pgvector, cosinus) sammen med Reciprocal Rank Fusion. Embeddings laves med Voyage AI (`voyage-4`, 1024 dimensioner, flersproget) af teksten med kilde og afsnit foran. Uden `VOYAGE_API_KEY` bruges kun ordsøgning.
+- Opsætning: kør `supabase/migrations/0004_vidensbase.sql`, og sæt i Vercel `CRON_SECRET` (lang tilfældig tekst) og `VOYAGE_API_KEY` (fra dashboard.voyageai.com; prøveadgang uden betalingskort er for langsom til mange dokumenter). Valgfrit: `VOYAGE_MODEL`, `VOYAGE_API_URL`.
 - Skannede PDF'er uden tekstlag skal have OCR først.
 
 ## Skabeloner (fase 2)

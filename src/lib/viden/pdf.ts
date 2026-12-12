@@ -2,8 +2,9 @@
 // så hver bid kan citeres med norm, afsnitsnummer og side.
 import { getDocumentProxy } from 'unpdf';
 
-export type Side = { nr: number; label: string | null; tekst: string };
-export type Bid = { afsnit: string | null; afsnit_titel: string | null; side: number; side_label: string | null; tekst: string };
+export type Side = { nr: number | null; label: string | null; tekst: string };
+export type Bid = { afsnit: string | null; afsnit_titel: string | null; side: number | null; side_label: string | null; tekst: string };
+export type Mode = 'norm' | 'br18' | 'md';
 
 /** Teksten på hver side med linjeskift, hvor PDF'en har dem, og det trykte sidetal (page label), hvis det findes. */
 export async function laesSider(buf: Uint8Array): Promise<Side[]> {
@@ -30,12 +31,18 @@ const NUMMER = /^((?:\d{1,2})(?:\.\d{1,2}){0,5})\.?\s+([A-ZÆØÅ][^\n]{1,110})$
 const ANNEKS = /^((?:Annex|Anneks|Tillæg|Bilag)\s+[A-Z]{1,2}(?:\.\d+)*)\b\s*(.{0,110})$/;
 const PARAGRAF = /^(§\s?\d+[a-z]?)\.?\s*(.{0,110})$/;
 
-function overskrift(linje: string, mode: 'eurocode' | 'br18'): { nr: string; titel: string } | null {
+function overskrift(linje: string, mode: Mode): { nr: string; titel: string } | null {
   const l = linje.trim();
   if (l.length > 130) return null;
   if (mode === 'br18') {
     const m = PARAGRAF.exec(l);
     return m ? { nr: m[1].replace(/§\s?/, '§ '), titel: '' } : null;
+  }
+  if (mode === 'md') {
+    const h = /^#{1,6}\s+(.+)$/.exec(l);
+    if (!h) return null;
+    const n = /^((?:\d{1,2})(?:\.\d{1,2}){0,5})\.?\s+(.+)$/.exec(h[1]);
+    return n ? { nr: n[1], titel: n[2].trim() } : { nr: h[1].trim().slice(0, 110), titel: '' };
   }
   let m = ANNEKS.exec(l);
   if (m) return { nr: m[1], titel: m[2].trim() };
@@ -48,7 +55,7 @@ function overskrift(linje: string, mode: 'eurocode' | 'br18'): { nr: string; tit
 }
 
 /** Del siderne op i bidder: ny bid ved hver overskrift og ved hvert sideskift; lange bidder deles ved afsnit. */
-export function delIBidder(sider: Side[], mode: 'eurocode' | 'br18', maks = 2200): Bid[] {
+export function delIBidder(sider: Side[], mode: Mode, maks = 2200): Bid[] {
   const ud: Bid[] = [];
   let nr: string | null = null;
   let titel: string | null = null;
