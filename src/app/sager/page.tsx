@@ -4,7 +4,7 @@ import { ArrowRight, ChatCircleText, SealCheck } from '@phosphor-icons/react/ssr
 import { supabaseServer } from '@/lib/supabase/server';
 import { bruger, db, kobleInvitationer } from '@/lib/kontrol';
 import type { Kontrol } from '@/lib/kontrol-felles';
-import { opretSag } from './actions';
+import { NySag } from './NySag';
 
 type Opgave = { href: string; titel: string; tekst: string; kontrol: boolean };
 
@@ -52,6 +52,10 @@ export default async function Sager() {
     <>
       <Topbar />
       <main className="page" style={{ display: 'grid', gap: 24 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <h1 style={{ flex: 1 }}>Sager</h1>
+          <NySag />
+        </div>
         {opgaver.length > 0 && (
           <section className="tilmig" aria-labelledby="tilmig">
             <h2 id="tilmig" style={{ margin: 0 }}>Til mig</h2>
@@ -68,15 +72,8 @@ export default async function Sager() {
             </ul>
           </section>
         )}
-        <h1>Sager</h1>
-        <form action={opretSag} className="card" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr auto', gap: 10, alignItems: 'end' }}>
-          <label className="f"><span>Sagsnavn</span><input name="navn" required placeholder="fx Tagbolig – Østerbrogade 25…" /></label>
-          <label className="f"><span>Sagsnummer</span><input name="sagsnummer" /></label>
-          <label className="f"><span>Adresse</span><input name="adresse" /></label>
-          <button className="btn primary" type="submit" title="Opretter sagen og åbner den">Opret sag</button>
-        </form>
         {!sager?.length ? (
-          <p className="muted">Ingen sager endnu. Opret den første ovenfor.</p>
+          <p className="muted">Ingen sager endnu. Opret den første med Ny sag.</p>
         ) : (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--line)' }}>
             {sager.map((s) => (

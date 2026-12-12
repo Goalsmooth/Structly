@@ -110,7 +110,7 @@ export function UdgivDialog({ sagId, aaben, kandidater, kontrollant, status, onL
           <p aria-live="polite" className={fejl.length ? 'err' : 'muted'} style={{ margin: 0, minHeight: 20 }}>{fejl[0] ?? status_}</p>
           <div className="sf-knapper" style={{ marginTop: 0 }}>
             <button type="button" className="btn" onClick={onLuk} disabled={arbejder}>Fortryd</button>
-            <button type="submit" className="btn primary fyldt" disabled={arbejder || !n}>
+            <button type="submit" className="btn primary" disabled={arbejder || !n}>
               {arbejder ? 'Udgiver…' : `Udgiv ${n} ${n === 1 ? 'dokument' : 'dokumenter'}`}
             </button>
           </div>

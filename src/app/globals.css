@@ -20,9 +20,11 @@ h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
   transition: background .15s, border-color .15s; }
 .btn:hover { background: var(--bg); border-color: var(--line); }
 .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-.btn.primary { color: var(--acc); }
-.btn.primary:hover { background: var(--acc-soft); border-color: transparent; }
 .btn:disabled { opacity: .45; cursor: default; background: transparent; border-color: transparent; }
+/* Hovedknap: udfyldt, højst én pr. skærm */
+.btn.primary { background: var(--acc); color: #fff; }
+.btn.primary:hover { background: #0a4a46; border-color: transparent; }
+.btn.primary:disabled { background: var(--acc); color: #fff; }
 
 /* Felter */
 .f { display: block; }
@@ -123,11 +125,7 @@ h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
 .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ok { color: #1f7a4d; }
 .acc { color: var(--acc); }
-.btn.fyldt { background: var(--acc); color: #fff; }
-.btn.fyldt:hover { background: #0c4f4b; color: #fff; }
-.btn.fyldt:disabled { background: var(--acc); color: #fff; opacity: .4; }
 .btn.lille { min-height: 32px; padding: 0 10px; font-size: 13px; }
-.btn.lille.fyldt { padding: 0 10px; }
 .link { padding: 0; border: 0; background: none; font: inherit; color: var(--muted); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .link:hover { color: var(--ink); text-decoration-color: currentColor; }
 textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 14px; resize: vertical; background: #fff; color: var(--ink); }
@@ -337,3 +335,38 @@ textarea:focus-visible { outline: 2px solid var(--acc); outline-offset: 0; borde
 .personer .link-boks { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; background: var(--acc-soft); font-size: 13px; }
 .personer .link-boks code { flex: 1; overflow-wrap: anywhere; font-family: inherit; }
 button, a, label { touch-action: manipulation; }
+/* Statusmærke: prik + ord, farve kun til betydning */
+.maerke { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  white-space: nowrap; background: #f1f1ef; color: var(--muted); }
+.maerke::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #b4b7b3; }
+.maerke.ok { background: var(--acc-soft); color: var(--acc); } .maerke.ok::before { background: var(--acc); }
+.maerke.afventer { background: #fff4dc; color: #7a4f00; } .maerke.afventer::before { background: #c58a00; }
+.maerke.fejl { background: #f8ecea; color: var(--err); } .maerke.fejl::before { background: var(--err); }
+
+/* Besked nederst på skærmen, evt. med Fortryd */
+.toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50;
+  display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 16px; border-radius: 10px;
+  background: var(--ink); color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / .2); }
+.toast button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: rgb(255 255 255 / .12); color: #9fd6cf;
+  font: inherit; font-weight: 600; cursor: pointer; }
+.toast button:focus-visible { outline: 2px solid #9fd6cf; outline-offset: 2px; }
+
+/* Panel, der folder ud under en knap (i stedet for browserens prompt-vindue) */
+.pop { position: relative; }
+.pop-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 320px; padding: 14px; display: grid; gap: 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .12); color: var(--ink); }
+.pop-panel strong { font-weight: 600; }
+.pop-panel .knapper { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Profilmenu i topbaren */
+.profil { position: relative; }
+.profil > summary { list-style: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px;
+  color: var(--ink); cursor: pointer; }
+.profil > summary:hover, .profil[open] > summary { background: var(--bg); }
+.profil > summary::-webkit-details-marker { display: none; }
+.profil > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.profil-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 240px; padding: 4px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.profil-menu a, .profil-menu button { display: flex; width: 100%; min-height: 36px; align-items: center; padding: 0 10px; border: 0; border-radius: 6px;
+  background: none; font: inherit; color: var(--ink); text-decoration: none; text-align: left; cursor: pointer; }
+.profil-menu a:hover, .profil-menu button:hover, .profil-menu a:focus-visible, .profil-menu button:focus-visible { background: var(--bg); outline: none; }

@@ -161,7 +161,7 @@ export function KontrolSide(p: Props) {
         <span aria-live="polite" className={`ks-besked ${besked && /kunne ikke|mangler|skal|Kun |ikke /.test(besked) ? 'err' : 'muted'}`}>{besked || primaer?.deaktiv}</span>
         <Klokke />
         {primaer && (
-          <button className="btn primary fyldt" disabled={arbejder || !!primaer.deaktiv} onClick={primaer.run} title={primaer.deaktiv}>
+          <button className="btn primary" disabled={arbejder || !!primaer.deaktiv} onClick={primaer.run} title={primaer.deaktiv}>
             {primaer.ikon}{arbejder ? 'Arbejder…' : primaer.label}
           </button>
         )}
@@ -182,7 +182,7 @@ export function KontrolSide(p: Props) {
               ? 'Du får en notifikation i Structly, så snart de udførende udgiver dokumenter til dig.'
               : 'Vælg de dokumenter, der skal kontrolleres. De låses som en fast udgave, og kontrollanten får besked.'}
           </p>
-          {!erKontrollant && <button className="btn primary fyldt" onClick={() => setUdgiv(true)}><UploadSimple size={18} aria-hidden />Udgiv til kontrol</button>}
+          {!erKontrollant && <button className="btn primary" onClick={() => setUdgiv(true)}><UploadSimple size={18} aria-hidden />Udgiv til kontrol</button>}
         </main>
       ) : (
         <div className="ks-krop">
@@ -367,7 +367,7 @@ function NyKommentar({ kladde, dok, onGem, onLuk }: {
         <textarea ref={ref} rows={3} value={tekst} onChange={(e) => setTekst(e.target.value)} placeholder="Skriv kommentaren…" required />
       </label>
       <div className="ks-knapper">
-        <button type="submit" className="btn primary fyldt" disabled={gemmer || !tekst.trim()}>{gemmer ? 'Gemmer…' : 'Gem kommentar'}</button>
+        <button type="submit" className="btn primary" disabled={gemmer || !tekst.trim()}>{gemmer ? 'Gemmer…' : 'Gem kommentar'}</button>
       </div>
     </form>
   );
@@ -436,7 +436,7 @@ function KommentarKort({ c, aktiv, rolle, mig, kontrol, onVaelg, koer, sagId }: 
           </label>
           <div className="ks-knapper">
             <button type="button" className="btn" onClick={() => koer(() => besvar(sagId, c.id, 'uenig', svar))} title="Begrundelse kræves">Ikke enig</button>
-            <button type="button" className="btn primary fyldt" onClick={() => koer(() => besvar(sagId, c.id, 'rettet', svar))}><CheckCircle size={16} aria-hidden />Rettet</button>
+            <button type="button" className="btn primary" onClick={() => koer(() => besvar(sagId, c.id, 'rettet', svar))}><CheckCircle size={16} aria-hidden />Rettet</button>
           </div>
         </div>
       ) : (
@@ -464,7 +464,7 @@ function KommentarKort({ c, aktiv, rolle, mig, kontrol, onVaelg, koer, sagId }: 
           <span className="grow" />
           {c.status === 'besvaret' && <button type="button" className="btn lille" onClick={() => setGenaabn('')}>Genåbn</button>}
           {(c.status === 'besvaret' || c.runde < kontrol.runde) && (
-            <button type="button" className="btn lille primary fyldt" onClick={() => koer(() => vurder(sagId, c.id, 'lukket'))}><CheckCircle size={16} aria-hidden />Luk punkt</button>
+            <button type="button" className="btn lille primary" onClick={() => koer(() => vurder(sagId, c.id, 'lukket'))}><CheckCircle size={16} aria-hidden />Luk punkt</button>
           )}
         </div>
       ))}

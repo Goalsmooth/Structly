@@ -69,7 +69,7 @@ export function Stamdata({ sag }: { sag: Sag }) {
       {(forslagKK && forslagKK !== kk) || (forslagEXC && forslagEXC !== exc) ? (
         <p className="hint" style={{ margin: 0 }}>
           Forslag: {forslagKK && <>{forslagKK} </>}{forslagEXC && <>{forslagEXC}</>}{' '}
-          <button type="button" className="btn primary" style={{ minHeight: 28, padding: '0 8px' }}
+          <button type="button" className="btn" style={{ minHeight: 28, padding: '0 8px' }}
             onClick={() => { if (forslagKK) setKK(forslagKK); if (forslagEXC) setEXC(forslagEXC); }}>Brug forslag</button>
         </p>
       ) : null}
@@ -83,7 +83,7 @@ export function Stamdata({ sag }: { sag: Sag }) {
       {felt('certificeret_virksomhed', 'Certificeret virksomhed')}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <button className="btn primary" type="submit" disabled={arbejder} style={{ borderColor: 'var(--line)' }}>Gem stamdata</button>
+        <button className="btn primary" type="submit" disabled={arbejder}>Gem stamdata</button>
         <span aria-live="polite" className={status.startsWith('Stamdata kunne') ? 'err' : 'muted'}>{status}</span>
       </div>
     </form>

@@ -60,7 +60,7 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
                 : k.status === 'rettelser' ? `${kontrol.aabne} ${kontrol.aabne === 1 ? 'kommentar venter' : 'kommentarer venter'} på svar`
                   : 'Kontrollen er godkendt, og kontrolskemaet er udgivet'}
             </span>
-            <Link className={`btn${k.status === 'rettelser' ? ' primary fyldt' : ''}`} href={`/sager/${id}/kontrol`}>
+            <Link className={`btn${k.status === 'rettelser' ? ' primary' : ''}`} href={`/sager/${id}/kontrol`}>
               {k.status === 'rettelser' ? 'Besvar kommentarer' : 'Åbn kontrollen'}<ArrowRight size={16} aria-hidden />
             </Link>
           </div>

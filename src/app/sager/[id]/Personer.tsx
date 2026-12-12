@@ -87,7 +87,7 @@ export function Personer({ sagId, medlemmer, ejer }: { sagId: string; medlemmer:
                 ? 'Den uafhængige kontrollant ser kun dokumenter, der er udgivet til kontrol, og kan kommentere, men ikke rette.'
                 : 'Udførende kan arbejde i alle sagens dokumenter og besvare kontrollens kommentarer.'}
             </p>
-            <button className="btn primary fyldt" type="submit" disabled={arbejder} style={{ gridColumn: '1 / -1', justifySelf: 'end' }}>
+            <button className="btn primary" type="submit" disabled={arbejder} style={{ gridColumn: '1 / -1', justifySelf: 'end' }}>
               {arbejder ? 'Inviterer…' : 'Invitér'}
             </button>
           </form>
