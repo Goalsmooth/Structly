@@ -44,9 +44,15 @@ Licens: Community-udgaven er gratis (AGPL, op til 20 samtidige forbindelser). Fl
 
 ## AI-agent (MCP)
 - Endpoint: `/api/mcp` (Streamable HTTP). Adgang med agentnøgle fra siden "AI-agent" (Bearer-header eller `?key=`).
-- Værktøjer: list_sager, opret_sag, hent_sag, opdater_stamdata, list_afsnit, skriv_afsnit.
+- Værktøjer: list_sager, opret_sag, hent_sag, opdater_stamdata, list_afsnit, skriv_afsnit, hent_stilforlaeg.
 - Alt agenten skriver gemmes som ny version med `kilde = 'ai'` og vises som AI-udkast i editoren.
 - Kræver `SUPABASE_SERVICE_ROLE_KEY` som hemmelig miljøvariabel i Vercel.
+
+### Skrivestil og afsnitsmodel
+- `skriv_afsnit` tager afsnittets `indhold` som blokke (`afsnit`, `liste`, `overskrift`, `tabel`, `formel`, `figur`) og en samlet `henvisninger`-liste. Det gamle tekstformat virker stadig.
+- Dokumentmotoren (`src/lib/docx-afsnit.ts`) sætter al tekst på brødtekstens venstrekant (2 cm), laver punkt- og nummererede lister, Word-formler (OMML, `src/lib/formel.ts`) med formelnummer og symbolforklaring ("hvor …") og henvisningslisten nederst i afsnittet.
+- `src/lib/skrivestil.ts` rummer skrivevejledningen, fast terminologi og forkortelser, normalisering af tal og enheder (decimalkomma, hårdt mellemrum før enheden, m^{2}) og kvalitetstjekket. Kildehenvisninger i brødteksten stopper skrivningen; øvrige fund returneres som advarsler. Ret listerne der for at justere stilen.
+- Stilforlæg: upload egne rapporter i Vidensbase med kategorien "Stilforlæg / eksempelrapport" (eller "Tidligere sag"). Agenten henter uddrag med `hent_stilforlaeg` og efterligner tone og opbygning, men overfører aldrig tal eller forudsætninger.
 
 ## Vidensbase (baggrundsviden og BR18)
 Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_kilder`, `soeg_viden`, `hent_afsnit`, `soeg_br18` og `hent_br18_side`.

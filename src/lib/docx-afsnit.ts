@@ -1,6 +1,8 @@
 // Læs og skriv afsnitsfelter (w:sdt med tag "afsnit:<nr>") direkte i en DOCX på serveren.
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
+import { fraOmml, M, tilOmml } from '@/lib/formel';
+import { brugSkrifttype } from '@/lib/skrifttype';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -99,6 +101,19 @@ function tekstAf(sdt: XElement): string {
     const descr = el.getElementsByTagNameNS(WP, 'docPr')[0]?.getAttribute('descr');
     if (descr?.startsWith('figur:')) { linjer.push(`[${descr}]`); forrige = el; continue; }
     if (stil(el) === 'Billedtekst' && forrige?.getElementsByTagNameNS(WP, 'docPr')[0]?.getAttribute('descr')?.startsWith('figur:')) { forrige = el; continue; }
+    // Formler og symbolforklaringer læses tilbage som $$ … $$ (nr) og :: symbol | forklaring.
+    const oMath = el.getElementsByTagNameNS(M, 'oMath')[0];
+    const tabs = el.getElementsByTagNameNS(W, 'tab');
+    const symboltab = Array.from({ length: tabs.length }, (_, i) => tabs[i]).some((t) => t.getAttributeNS(W, 'pos') === String(SYMBOLTAB));
+    if (symboltab) {
+      if (oMath) linjer.push(`:: ${fraOmml(oMath)} | ${linjeAf(el).trim()}`);
+      forrige = el; continue; // "hvor" skrives automatisk
+    }
+    if (oMath) {
+      const nr = /\(([^)]+)\)\s*$/.exec(linjeAf(el))?.[1];
+      linjer.push(`$$ ${fraOmml(oMath)} $$${nr ? ` (${nr})` : ''}`);
+      forrige = el; continue;
+    }
     const niveau = OVERSKRIFT.exec(stil(el) ?? '')?.[1];
     const t = linjeAf(el);
     const keep = el.getElementsByTagNameNS(W, 'keepNext').length > 0;
@@ -107,6 +122,7 @@ function tekstAf(sdt: XElement): string {
     if (niveau) linjer.push(`${'#'.repeat(Math.max(1, Number(niveau) - afsnitNiveau(sdt)) + 1)} ${t}`);
     else if (ufed) linjer.push(`#### ${t.slice(2, -2)}`);
     else if (uunder) linjer.push(`#### ${t}`);
+    else if (stil(el) === 'Listeafsnit' && /^\d{1,2}\./.test(t)) linjer.push(t.replace(/^(\d{1,2})\.\s*/, '$1. '));
     else if (stil(el) === 'Listeafsnit') linjer.push(`- ${t.replace(/^[-•–]\s*/, '')}`);
     else linjer.push(t);
     forrige = el;
@@ -221,15 +237,52 @@ function pMedStil(doc: Doc, stilnavn: string | null, ekstra?: (ppr: XElement) =>
   return p;
 }
 
-function afsnitP(doc: Doc, linje: string) {
-  if (!/^[-•–]\s+/.test(linje)) return (() => { const p = pMedStil(doc, null); runs(doc, p, linje); return p; })();
-  // Punkt: tankestreg ved brødtekstens kant, teksten 0,5 cm længere inde (hængende indrykning).
-  const p = pMedStil(doc, 'Listeafsnit', (ppr) => ind(doc, ppr, BRØD + 284, 284));
+const PUNKT = /^(?:[-•–]|\*(?!\*))\s+/;
+const NUMMER = /^(\d{1,2})[.)]\s+(?=\S)/;
+
+/** Brødtekst og listepunkter. Alt står på brødtekstens venstrekant (2 cm), uanset hvad skabelonen eller
+ *  teksten ellers ville give: indrykning sættes eksplicit, og mellemrum/tabulatorer forrest fjernes. */
+function afsnitP(doc: Doc, linje: string, opts: { naesteErListe?: boolean } = {}) {
+  linje = linje.replace(/^[\s \t]+/, '');
+  const punkt = PUNKT.test(linje), nummer = NUMMER.exec(linje);
+  if (!punkt && !nummer) { const p = pMedStil(doc, null, (ppr) => ind(doc, ppr, BRØD)); runs(doc, p, linje); return p; }
+  // Punkt: tegnet ved brødtekstens kant, teksten 0,5 cm (nummer: 0,75 cm) længere inde med hængende indrykning.
+  const bredde = nummer ? 425 : 284;
+  const p = pMedStil(doc, 'Listeafsnit', (ppr) => {
+    if (!opts.naesteErListe) { const sp = doc.createElementNS(W, 'w:spacing'); sp.setAttributeNS(W, 'w:after', '160'); ppr.appendChild(sp); }
+    ind(doc, ppr, BRØD + bredde, bredde);
+  });
   const r = doc.createElementNS(W, 'w:r');
-  const t = doc.createElementNS(W, 'w:t'); t.textContent = '–'; r.appendChild(t);
+  const t = doc.createElementNS(W, 'w:t'); t.textContent = nummer ? `${nummer[1]}.` : '–'; r.appendChild(t);
   r.appendChild(doc.createElementNS(W, 'w:tab'));
   p.appendChild(r);
-  runs(doc, p, linje.replace(/^[-•–]\s+/, ''));
+  runs(doc, p, nummer ? linje.slice(nummer[0].length) : linje.replace(PUNKT, ''));
+  return p;
+}
+
+// Formler: tabulator i midten af tekstbredden (formlen) og ved højre margen (nummeret).
+// Tabulatorpositioner regnes fra venstre margen: tekstbredde = A4 - margener = 9354 twips.
+const TEKSTBREDDE = 11906 - 1418 - 1134;
+const FORMEL = /^\$\$\s*(.+?)\s*\$\$\s*(?:\(([^)]+)\))?$/;
+const SYMBOL = /^::\s*(.+?)\s*\|\s*(.*)$/;
+const SYMBOLTAB = 2 * BRØD + 1; // 2269: kendetegner symbolforklaringen, så den kan læses tilbage
+const MATH_NS = `xmlns:w="${W}" xmlns:m="${M}"`;
+
+function formelP(doc: Doc, udtryk: string, nr?: string) {
+  const xml = `<w:p ${MATH_NS}><w:pPr><w:keepNext/><w:tabs><w:tab w:val="center" w:pos="${Math.round((BRØD + TEKSTBREDDE) / 2)}"/>`
+    + `<w:tab w:val="right" w:pos="${TEKSTBREDDE}"/></w:tabs><w:spacing w:before="120" w:after="120"/><w:ind w:left="${BRØD}" w:firstLine="0"/></w:pPr>`
+    + `<w:r><w:tab/></w:r><m:oMath>${tilOmml(udtryk)}</m:oMath>`
+    + (nr ? `<w:r><w:tab/><w:t xml:space="preserve">(${nr.replace(/&/g, '&amp;').replace(/</g, '&lt;')})</w:t></w:r>` : '') + `</w:p>`;
+  return doc.importNode(new DOMParser().parseFromString(xml, 'text/xml').documentElement!, true) as unknown as XElement;
+}
+
+/** Symbolforklaring under en formel: "hvor" og derefter symbol, tabulator, forklaring (hængende indrykning). */
+function symbolP(doc: Doc, symbol: string | null, forklaring: string, sidste: boolean) {
+  const ppr = `<w:pPr>${symbol === null || !sidste ? '<w:keepNext/>' : ''}<w:tabs><w:tab w:val="left" w:pos="${SYMBOLTAB}"/></w:tabs>`
+    + `<w:spacing w:after="${sidste ? 160 : 0}"/><w:ind w:left="${symbol === null ? BRØD : SYMBOLTAB}" w:hanging="${symbol === null ? 0 : SYMBOLTAB - BRØD}"/></w:pPr>`;
+  const indhold = symbol === null ? `<w:r><w:t>hvor</w:t></w:r>` : `<m:oMath>${tilOmml(symbol)}</m:oMath><w:r><w:tab/></w:r>`;
+  const p = doc.importNode(new DOMParser().parseFromString(`<w:p ${MATH_NS}>${ppr}${indhold}</w:p>`, 'text/xml').documentElement!, true) as unknown as XElement;
+  if (symbol !== null) runs(doc, p, forklaring);
   return p;
 }
 
@@ -257,7 +310,7 @@ function overskriftP(doc: Doc, linje: string, base: number) {
 // Tabeller skrives med 9 pt i cellerne som skabelonernes egne tabeller.
 const CELLE_PT = 9;
 const CELLEMARGEN = 2 * 108; // twips, venstre + højre standardmargen i en celle
-const tegnbredde = (fed: boolean) => CELLE_PT * 20 * (fed ? 0.56 : 0.52); // twips pr. tegn, Trebuchet MS
+const tegnbredde = (fed: boolean) => CELLE_PT * 20 * (fed ? 0.56 : 0.52); // twips pr. tegn, Arial
 
 /** Kolonnebredder: hver kolonne mindst så bred, at dens længste ord står på én linje
  *  (så ord ikke brydes midt i), og resten af tabelbredden fordeles efter tekstmængde. */
@@ -396,9 +449,21 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
         continue;
       }
       if (/^#{2,4}\s+/.test(l)) { indhold.appendChild(overskriftP(doc, l, afsnitNiveau(sdt))); continue; }
+      const fm = FORMEL.exec(l);
+      if (fm) { indhold.appendChild(formelP(doc, fm[1], fm[2])); continue; }
+      if (SYMBOL.test(l)) {
+        indhold.appendChild(symbolP(doc, null, '', false));
+        while (i < linjer.length && SYMBOL.test(linjer[i])) {
+          const sm = SYMBOL.exec(linjer[i])!;
+          indhold.appendChild(symbolP(doc, sm[1], sm[2], !SYMBOL.test(linjer[i + 1] ?? '')));
+          i++;
+        }
+        i--; continue;
+      }
       // "Tabel x: …" lige før en tabel bliver tabeloverskrift
       if (/^Tabel\s+[\d.]+[:.]/.test(l) && /^\|/.test(linjer[i + 1] ?? '')) { const p = pMedStil(doc, 'Tabeloverskrift', (ppr) => ind(doc, ppr, BRØD)); runs(doc, p, l); indhold.appendChild(p); continue; }
-      indhold.appendChild(afsnitP(doc, l));
+      const liste = (x?: string) => !!x && (PUNKT.test(x) || NUMMER.test(x));
+      indhold.appendChild(afsnitP(doc, l, { naesteErListe: liste(l) && liste(linjer[i + 1]) }));
     }
   }
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
@@ -413,6 +478,7 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
     }
     zip.file('word/footnotes.xml', new XMLSerializer().serializeToString(fod));
   }
+  await brugSkrifttype(zip);
   const ud = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   return { docx: ud, ukendte };
 }
