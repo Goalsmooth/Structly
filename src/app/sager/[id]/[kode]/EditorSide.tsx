@@ -6,6 +6,7 @@ import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
 import { udfyldFelter } from '@/lib/felter';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { feltvaerdier, type Sag } from '@/lib/sag';
+import { naesteRevision } from '@/lib/revision';
 
 type Rev = { revision: string | null; revisionsdato: string | null };
 type Props = {
@@ -14,7 +15,6 @@ type Props = {
   udgivet: Rev | null;
 };
 
-const naesteRevision = (r: string | null | undefined) => (!r ? '-' : r === '-' ? 'A' : String.fromCharCode(r.charCodeAt(0) + 1));
 const iDag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props) {
@@ -65,6 +65,9 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
 
   async function gem(udgiv = false) {
     if (!api.current) return;
+    // Revisionsnoten vises i dokumentets revisionshistorik i A0 Dokumentfortegnelse.
+    const note = udgiv ? window.prompt(`Hvad er ændret i revision ${naesteRevision(rev?.revision)}? (valgfri, vises i A0)`, '') : null;
+    if (udgiv && note === null) return;
     setArbejder(true); setStatus(udgiv ? 'Udgiver revision…' : 'Gemmer…');
     try {
       const nyRev: Rev | null = udgiv ? { revision: naesteRevision(rev?.revision), revisionsdato: iDag() } : null;
@@ -74,7 +77,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
       const sb = supabaseBrowser();
       const up = await sb.storage.from('dokumenter').upload(sti, blob, { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       if (up.error) throw up.error;
-      const ins = await sb.from('dokumentversioner').insert({ sag_id: sag.id, kode, version: ny, sti, ...(nyRev ?? {}) });
+      const ins = await sb.from('dokumentversioner').insert({ sag_id: sag.id, kode, version: ny, sti, ...(nyRev ?? {}), ...(note?.trim() ? { note: note.trim() } : {}) });
       if (ins.error) throw ins.error;
       if (nyRev) setRev(nyRev);
       setVersion(ny); setAendret(false); setAiUdkast(false);

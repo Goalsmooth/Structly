@@ -1,64 +1,59 @@
-// A0 Dokumentfortegnelse: udfyldes automatisk ud fra sagens stamdata og dokumenternes udgivne revisioner.
-import ExcelJS from 'exceljs';
+// A0 Dokumentfortegnelse til download, bygget ud fra sagens redigerbare dokumentliste (/sager/[id]/dokumentliste).
+// Standard er Excel i firmaets skabelon; ?format=docx giver Word og ?format=pdf giver PDF.
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { supabaseServer } from '@/lib/supabase/server';
-import { datoDK, type Sag } from '@/lib/sag';
+import { a0Filnavn, beregnRaekker, hentDokumentliste } from '@/lib/dokumentliste';
+import { a0Pdf, a0Word } from '@/lib/dokumentliste-eksport';
+import { a0Excel } from '@/lib/dokumentliste-excel';
+import type { Sag } from '@/lib/sag';
 
-const initialer = (navn: string | null) => (navn ? navn.trim().split(/\s+/).map((d) => d[0]?.toUpperCase()).join('') : '-');
-const RAEKKE_KODE: Record<string, string> = { 'Bilag B3.1.1': 'B3.1.1.1' };
+export const runtime = 'nodejs';
+
+/** A0-skabelonen læses fra disken; findes den ikke blandt serverens filer, hentes den over HTTP. */
+async function skabelon(req: Request): Promise<Buffer | ArrayBuffer> {
+  try {
+    return await readFile(path.join(process.cwd(), 'public/templates/A0.xlsx'));
+  } catch {
+    const tpl = await fetch(new URL('/templates/A0.xlsx', req.url), { headers: { cookie: req.headers.get('cookie') ?? '' } });
+    if (!tpl.ok) throw new Error('A0-skabelonen kunne ikke hentes');
+    return tpl.arrayBuffer();
+  }
+}
+
+const TYPER = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+} as const;
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const format = (new URL(req.url).searchParams.get('format') ?? 'xlsx') as keyof typeof TYPER;
+  if (!(format in TYPER)) return new Response('Ukendt format', { status: 400 });
   const sb = await supabaseServer();
-  const { data: sag } = await sb.from('sager').select('*').eq('id', id).single<Sag>();
+  const [{ data: sag }, liste] = await Promise.all([sb.from('sager').select('*').eq('id', id).single<Sag>(), hentDokumentliste(sb, id).catch((e: Error) => e)]);
   if (!sag) return new Response('Sagen findes ikke', { status: 404 });
-  const { data: udgivne } = await sb.from('dokumentversioner').select('kode, revision, revisionsdato, version')
-    .eq('sag_id', id).not('revision', 'is', null).order('version', { ascending: true });
-
-  const status = new Map<string, { foerste: string; seneste: string; revision: string }>();
-  for (const v of udgivne ?? []) {
-    const s = status.get(v.kode);
-    status.set(v.kode, { foerste: s?.foerste ?? v.revisionsdato, seneste: v.revisionsdato, revision: v.revision });
-  }
-
-  const tpl = await fetch(new URL('/templates/A0.xlsx', req.url), { headers: { cookie: req.headers.get('cookie') ?? '' } });
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await tpl.arrayBuffer());
+  if (liste instanceof Error) return new Response(liste.message, { status: 500 });
   const idag = new Date().toISOString().slice(0, 10);
-  const nr = sag.sagsnummer ?? 'XXXX';
+  const data = { sag, raekker: beregnRaekker(sag, liste, idag), firmaer: liste.firmaer, idag };
+  const navn = a0Filnavn(sag.sagsnummer);
 
-  const f = wb.getWorksheet('Forside')!;
-  f.getCell('A1').value = sag.navn;
-  f.getCell('C4').value = sag.adresse ?? '-';
-  f.getCell('C5').value = sag.matrikel ?? '-';
-  f.getCell('C6').value = nr;
-  f.getCell('C7').value = datoDK(idag);
-  f.getCell('C10').value = sag.udfoert_af ?? '-';
-  f.getCell('C11').value = `I${nr}_C05_A0 Dokumentfortegnelse_N01`;
-  f.getCell('A15').value = `konstruktionsdokumentationen vedr. ${sag.adresse ?? 'sagen'}.`;
-
-  const l = wb.getWorksheet('Dokumentliste')!;
-  l.eachRow((row) => {
-    const a = String(row.getCell('A').value ?? '').trim();
-    const kode = a === 'A0' ? null : RAEKKE_KODE[a] ?? a;
-    if (a === 'A0') {
-      row.getCell('C').value = datoDK(idag);
-      row.getCell('D').value = '-';
+  let fil: Buffer;
+  try {
+    if (format === 'xlsx') {
+      fil = await a0Excel(await skabelon(req), data);
+    } else {
+      fil = await a0Word(data);
+      if (format === 'pdf') fil = await a0Pdf(fil, navn);
     }
-    if (!kode || !/^[AB]\d/.test(kode)) return;
-    const s = status.get(kode);
-    row.getCell('C').value = s ? datoDK(s.foerste) : '-';
-    row.getCell('D').value = s ? `${datoDK(s.seneste)} (rev. ${s.revision})` : '-';
-    row.getCell('F').value = initialer(sag.udfoert_af);
-    row.getCell('G').value = initialer(sag.kontrolleret_af);
-    row.getCell('H').value = initialer(sag.godkendt_af);
-    row.getCell('I').value = Boolean(s);
-  });
-
-  const buf = await wb.xlsx.writeBuffer();
-  return new Response(buf, {
+  } catch (e) {
+    return new Response(`A0 kunne ikke dannes: ${e instanceof Error ? e.message : 'ukendt fejl'}`, { status: 500 });
+  }
+  return new Response(new Uint8Array(fil), {
     headers: {
-      'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`I${nr}_C05_A0 Dokumentfortegnelse_N01.xlsx`)}`,
+      'content-type': TYPER[format],
+      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${navn}.${format}`)}`,
     },
   });
 }

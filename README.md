@@ -63,6 +63,14 @@ Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_kilder`, `soeg_viden`, 
 - Opsætning: kør `supabase/migrations/0004_vidensbase.sql`, og sæt i Vercel `CRON_SECRET` (lang tilfældig tekst) og `VOYAGE_API_KEY` (fra dashboard.voyageai.com; prøveadgang uden betalingskort er for langsom til mange dokumenter). Valgfrit: `VOYAGE_MODEL`, `VOYAGE_API_URL`.
 - Skannede PDF'er uden tekstlag skal have OCR først.
 
+## A0 Dokumentfortegnelse (levende dokumentliste)
+Siden `/sager/[id]/dokumentliste`. Listen oprettes første gang ud fra A0-skabelonens opbygning og gemmes i `dokumentliste_poster`.
+- **Automatisk**: rækker med en Structly-kode får dato (første udgivelse), revision, revisionsdato og "udsendt" fra `dokumentversioner`, og initialer fra sagens stamdata. "Udgiv rev." i editoren beder om en revisionsnote, som vises i historikken.
+- **Redigerbar**: alle felter kan overstyres (tomt felt = automatisk). Eksterne dokumenter, overskrifter og rækkefølge styres i listen. Manuelle rækker og A0 selv får revisioner (`-`, A, B …) med note i `dokumentliste_historik`.
+- **Tjek for mangler** efter konstruktionsklasse (BR18 kap. 28, §§ 496, 501–504), med fase (byggetilladelse, projektering, udførelse, aflevering). Reglerne står i `KRAV` i `src/lib/dokumentliste.ts`.
+- **Eksport**: `/sager/[id]/dokumentfortegnelse` giver Excel i firmaets skabelon (XML redigeres direkte, så logo og afkrydsningsfelter bevares), `?format=docx` giver Word og `?format=pdf` en PDF konverteret af ONLYOFFICE (kræver `ONLYOFFICE_URL`).
+- Opsætning: kør `supabase/migrations/0005_dokumentliste.sql`.
+
 ## Skabeloner (fase 2)
 Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (beholder indholdet, fjerner kun de gule SBi 271-vejledningsbokse, sætter indholdsfortegnelsen på egen side og laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
 
