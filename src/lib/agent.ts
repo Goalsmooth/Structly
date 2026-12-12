@@ -173,5 +173,35 @@ export function agentApi(ejer: string, origin: string) {
         ...(ukendteHenvisninger.length ? { ukendte_henvisninger: `{ref:…} peger på noget, der ikke findes i dokumentet endnu: ${ukendteHenvisninger.join(', ')}. Vises som [?] indtil figuren/tabellen er skrevet.` } : {}),
         ...(Object.keys(kvalitet).length ? { kvalitetstjek: kvalitet, naeste_skridt: 'Ret advarslerne og skriv afsnittene igen.' } : {}) };
     },
+
+    /** Kontrollantens åbne kommentarer på sagens seneste kontrol, så agenten kan foreslå svar og rettelser. */
+    async listKontrolkommentarer(sagId: string) {
+      await sag(sagId);
+      const { data: k } = await db.from('kontroller').select('id, nr, status, runde').eq('sag_id', sagId).order('nr', { ascending: false }).limit(1).maybeSingle();
+      if (!k) return { kontrol: null, kommentarer: [], note: 'Der er ingen kontrol på sagen.' };
+      const [{ data: kom }, { data: dok }, { data: ind }] = await Promise.all([
+        db.from('kontrol_kommentarer').select('id, nr, dokument_id, afsnit, side, citat, alvorlighed, tekst, status, ai_forslag').eq('kontrol_id', k.id).neq('status', 'lukket'),
+        db.from('kontrol_dokumenter').select('id, kode, navn').eq('kontrol_id', k.id),
+        db.from('kontrol_indlaeg').select('kommentar_id, rolle, type, tekst, runde').eq('sag_id', sagId).order('oprettet'),
+      ]);
+      return {
+        kontrol: { nr: k.nr, status: k.status, runde: k.runde },
+        kommentarer: (kom ?? []).map((c) => ({
+          ...c, dokument: (dok ?? []).find((d) => d.id === c.dokument_id)?.kode ?? (dok ?? []).find((d) => d.id === c.dokument_id)?.navn ?? 'Generelt',
+          traad: (ind ?? []).filter((i) => i.kommentar_id === c.id).map(({ kommentar_id: _k, ...i }) => i),
+        })),
+      };
+    },
+
+    /** Gemmer forslag til svar, som de udførende ser ved kommentaren og selv vælger at bruge. */
+    async foreslaaSvar(sagId: string, forslag: { id: string; svar: string }[]) {
+      await sag(sagId);
+      let gemt = 0;
+      for (const f of forslag) {
+        const { data } = await db.from('kontrol_kommentarer').update({ ai_forslag: f.svar.trim() }).eq('id', f.id).eq('sag_id', sagId).select('id');
+        gemt += data?.length ?? 0;
+      }
+      return { gemt, status: 'Forslagene vises ved kommentarerne i Structly. Ingeniøren vælger selv, om de bruges.' };
+    },
   };
 }

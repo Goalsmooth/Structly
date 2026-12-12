@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Topbar } from '@/components/Topbar';
 import { supabaseServer } from '@/lib/supabase/server';
 import { beregnRaekker, hentDokumentliste, manglendeStructly, tjekMangler } from '@/lib/dokumentliste';
@@ -9,7 +9,11 @@ import { Dokumentliste } from './Dokumentliste';
 export default async function DokumentlisteSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sb = await supabaseServer();
-  const { data: sag } = await sb.from('sager').select('*').eq('id', id).single<Sag>();
+  const [{ data: sag }, { data: kontrollant }] = await Promise.all([
+    sb.from('sager').select('*').eq('id', id).single<Sag>(),
+    sb.rpc('har_rolle', { p_sag: id, p_rolle: 'kontrollant' }),
+  ]);
+  if (kontrollant === true) redirect(`/sager/${id}/kontrol`);
   if (!sag) notFound();
   const data = await hentDokumentliste(sb, id);
   const idag = new Date().toISOString().slice(0, 10);

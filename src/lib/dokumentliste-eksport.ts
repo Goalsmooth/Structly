@@ -1,9 +1,7 @@
 import 'server-only';
 // Eksport af A0 Dokumentfortegnelse: Excel (firmaets skabelon), Word (bygget her) og PDF (Word konverteret af ONLYOFFICE).
-import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
-import { supabaseAdmin } from './supabase/admin';
-import { ONLYOFFICE_URL, signer } from './onlyoffice';
+import { tilPdf } from './pdf-konvertering';
 import { a0Filnavn, type Firma, type Raekke } from './dokumentliste';
 import { datoDK, type Sag } from './sag';
 
@@ -106,28 +104,4 @@ ${info.map(([k, v]) => `<w:tr>${celle(1800, run(k, { farve: '595959' }), { kant:
 
 // ---------- PDF ----------
 /** Konverterer Word-filen til PDF med ONLYOFFICE Document Servers ConvertService. */
-export async function a0Pdf(docx: Buffer, titel: string): Promise<Buffer> {
-  if (!ONLYOFFICE_URL) throw new Error('PDF kræver ONLYOFFICE_URL (Document Server).');
-  const sb = supabaseAdmin();
-  const key = randomUUID();
-  const sti = `_editor/${key}.docx`;
-  const up = await sb.storage.from('dokumenter').upload(sti, docx, { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-  if (up.error) throw new Error(up.error.message);
-  try {
-    const signed = await sb.storage.from('dokumenter').createSignedUrl(sti, 600);
-    if (signed.error) throw new Error(signed.error.message);
-    const payload = { async: false, filetype: 'docx', outputtype: 'pdf', key, title: `${titel}.docx`, url: signed.data.signedUrl };
-    const res = await fetch(`${ONLYOFFICE_URL}/converter`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${signer({ payload })}` },
-      body: JSON.stringify({ ...payload, token: signer(payload) }),
-    });
-    const svar = (await res.json().catch(() => ({}))) as { fileUrl?: string; endConvert?: boolean; error?: number };
-    if (!res.ok || svar.error || !svar.fileUrl) throw new Error(`Konvertering til PDF fejlede (${svar.error ?? res.status}).`);
-    const pdf = await fetch(svar.fileUrl);
-    if (!pdf.ok) throw new Error(`PDF kunne ikke hentes (${pdf.status}).`);
-    return Buffer.from(await pdf.arrayBuffer());
-  } finally {
-    await sb.storage.from('dokumenter').remove([sti]);
-  }
-}
+export const a0Pdf = (docx: Buffer, titel: string) => tilPdf(docx, 'docx', titel);

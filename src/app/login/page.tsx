@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
 
@@ -10,6 +10,13 @@ export default function Login() {
   const [fejl, setFejl] = useState('');
   const [besked, setBesked] = useState('');
   const [arbejder, setArbejder] = useState(false);
+  const [email, setEmail] = useState('');
+  // Invitationslink: /login?opret=1&email=… åbner "Opret konto" med emailen udfyldt.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('email')) setEmail(q.get('email')!);
+    if (q.get('opret')) setMode('opret');
+  }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,7 +41,7 @@ export default function Login() {
           <h1>Structly</h1>
           <p className="muted" style={{ margin: '2px 0 0' }}>{mode === 'login' ? 'Log ind på din konto' : 'Opret en konto'}</p>
         </div>
-        <label className="f"><span>Email</span><input name="email" type="email" autoComplete="email" spellCheck={false} required /></label>
+        <label className="f"><span>Email</span><input name="email" type="email" autoComplete="email" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label className="f"><span>Adgangskode</span>
           <input name="password" type="password" minLength={8} required autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         </label>
