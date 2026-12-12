@@ -43,7 +43,7 @@ export async function gemStamdata(id: string, f: FormData) {
     certificeret_virksomhed: tekst(f, 'certificeret_virksomhed'),
   }).eq('id', id);
   if (error) return { fejl: 'Stamdata kunne ikke gemmes. Prøv igen.' };
-  revalidatePath(`/sager/${id}`);
+  revalidatePath(`/sager/${id}`, 'layout');
   return { fejl: null };
 }
 
