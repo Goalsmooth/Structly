@@ -14,6 +14,7 @@ import { UdgivDialog } from '@/components/UdgivDialog';
 import { kandidater } from '@/lib/kontrol-kandidater';
 import { KAN_KONTROLLERES } from '@/lib/kontrol-felles';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { Toast } from '@/components/Toast';
 import { ALLE_MAPPER, MAPPER, uploadSti } from '@/lib/mappestruktur';
 import type { Sag } from '@/lib/sag';
 import {
@@ -29,7 +30,7 @@ type El =
   | { type: 'udgivet'; id: string; kode: string; navn: string; v: Version };
 
 type Handling = { label: string; ikon: React.ReactNode; run: () => void; farlig?: boolean };
-type Dialog = { type: 'vis'; f: Upload; url: string } | { type: 'flyt'; f: Upload } | { type: 'slet'; f: Upload } | null;
+type Dialog = { type: 'vis'; f: Upload; url: string } | { type: 'flyt'; f: Upload } | null;
 
 const AFLEVERING = 'X1 - Aflevering';
 const INTERN = 'application/x-structly-fil';
@@ -96,6 +97,9 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
   const aabenKontrol = kontrol.status !== 'godkendt' && kontrol.status !== null;
   const iKontrol = (kode: string | null, fil?: string) => aabenKontrol && kontrol.dokumenter.some((d) => (fil ? d.fil === fil : d.kode === kode));
   const uploadMaal = useRef(mappe);
+  // Fil, der er ved at blive slettet (kan fortrydes, til beskeden er væk).
+  const [sletter, setSletter] = useState<Upload | null>(null);
+  const fortrudt = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const href = (sti: string) => (sti ? `/sager/${sag.id}?mappe=${encodeURIComponent(sti)}` : `/sager/${sag.id}#filer`);
   const gaaTil = (sti: string) => { window.history.pushState(null, '', href(sti)); setMenu(null); setStatus(''); };
@@ -126,7 +130,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
         }
       }
     }
-    for (const f of uploads.filter((u) => u.mappe === sti).sort((a, b) => a.navn.localeCompare(b.navn, 'da'))) {
+    for (const f of uploads.filter((u) => u.mappe === sti && u !== sletter).sort((a, b) => a.navn.localeCompare(b.navn, 'da'))) {
       ud.push({ type: 'fil', id: `fil:${f.navn}`, f });
     }
     return ud;
@@ -183,8 +187,18 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
     opdater();
   }
 
+  // Sletning sker først, når beskeden med Fortryd er væk, så et fejlklik kan fortrydes uden "Er du sikker?".
+  function sletSenere(f: Upload) {
+    if (sletter) void slet(sletter);
+    fortrudt.current = false;
+    setSletter(f);
+  }
+  function sletFaerdig() {
+    if (sletter && !fortrudt.current) void slet(sletter);
+    setSletter(null);
+  }
+
   async function slet(f: Upload) {
-    setDialog(null);
     const { error } = await sb.storage.from('dokumenter').remove([uploadSti(sag.id, f.mappe, f.navn)]);
     setStatus(error ? `${f.navn} kunne ikke slettes. Prøv igen.` : `${f.navn} slettet`);
     if (!error) setUploads((l) => l.filter((u) => u !== f));
@@ -248,7 +262,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
           ? [{ label: 'Udgiv til kontrol', ikon: <SealCheck size={s} />, run: () => setUdgiv(`fil:${el.f.mappe}/${el.f.navn}`) }] : []),
         { label: 'Omdøb', ikon: <PencilSimple size={s} />, run: () => setOmdoeb(el.id) },
         { label: 'Flyt til …', ikon: <ArrowBendUpRight size={s} />, run: () => { setFlytMaal(el.f.mappe); setDialog({ type: 'flyt', f: el.f }); } },
-        { label: 'Slet', ikon: <Trash size={s} />, run: () => setDialog({ type: 'slet', f: el.f }), farlig: true },
+        { label: 'Slet', ikon: <Trash size={s} />, run: () => sletSenere(el.f), farlig: true },
       ];
     }
   }
@@ -413,6 +427,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
         </div>
       )}
 
+      {sletter && <Toast tekst={`${sletter.navn} slettet`} fortryd={() => { fortrudt.current = true; }} onLuk={sletFaerdig} />}
       <UdgivDialog sagId={sag.id} aaben={udgiv !== null} kandidater={kand} kontrollant={kontrol.kontrollant} status={kontrol.status}
         onLuk={() => { setUdgiv(null); opdater(); }} />
 
@@ -444,16 +459,6 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
               <button type="submit" className="btn primary" disabled={flytMaal === dialog.f.mappe}>Flyt</button>
             </div>
           </form>
-        )}
-        {dialog?.type === 'slet' && (
-          <div>
-            <h2>Slet {dialog.f.navn}?</h2>
-            <p className="muted">Filen fjernes fra {sidsteDel(dialog.f.mappe)} og kan ikke gendannes.</p>
-            <div className="sf-knapper">
-              <button className="btn" onClick={() => setDialog(null)} autoFocus>Fortryd</button>
-              <button className="btn err" onClick={() => slet(dialog.f)}>Slet fil</button>
-            </div>
-          </div>
         )}
       </dialog>
     </div>

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
 import { UdgivKnap } from '@/components/UdgivKnap';
+import { DotsThree } from '@phosphor-icons/react';
+import { Menu } from '@/components/Menu';
 import type { EditorOpsaetning } from '@/lib/editor-forbered';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 import { naesteRevision } from '@/lib/revision';
@@ -73,6 +75,14 @@ export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaet
     } finally { setArbejder(false); }
   }
 
+  /** Udkastet er gennemlæst uden ændringer: versionen markeres som brugerens egen. */
+  async function markerGennemlaest() {
+    const { supabaseBrowser } = await import('@/lib/supabase/client');
+    const { error } = await supabaseBrowser().from('dokumentversioner').update({ kilde: 'bruger' })
+      .eq('sag_id', sag.id).eq('kode', kode).eq('version', version);
+    if (error) setStatus('Markeringen kunne ikke gemmes. Prøv igen.'); else setAiUdkast(false);
+  }
+
   async function hentWord() {
     if (!api.current) return;
     const blob = await flet(await api.current.exportDocx(), rev);
@@ -90,7 +100,9 @@ export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaet
         <span aria-live="polite" className={status.startsWith('Kunne') || status.includes('kunne ikke') ? 'err' : 'muted'}>
           {aendret ? 'Ikke gemte ændringer' : status}
         </span>
-        <button className="btn" onClick={hentWord} disabled={!klar} title="Gemmer dokumentet som Word-fil på din computer">Hent som Word</button>
+        <Menu label="Flere handlinger" ikon={<DotsThree size={22} weight="bold" aria-hidden />}>
+          <button onClick={() => void hentWord()} disabled={!klar} title="Gemmer dokumentet som Word-fil på din computer">Hent som Word</button>
+        </Menu>
         <UdgivKnap label={`Udgiv rev. ${naesteRevision(rev?.revision)}`} overskrift={`Udgiv ${kode} som revision ${naesteRevision(rev?.revision)}`}
           disabled={!klar || arbejder} title={`Gemmer og udgiver som revision ${naesteRevision(rev?.revision)} med dagens dato`}
           onUdgiv={(note) => gem(true, note)} />
@@ -100,7 +112,9 @@ export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaet
       </header>
       {aiUdkast && (
         <div role="status" style={{ padding: '8px 20px', background: '#fff6e5', borderBottom: '1px solid #f0dcb0', fontSize: 13 }}>
-          <strong>AI-udkast.</strong> {seneste?.note ?? 'Teksten er skrevet af AI-agenten.'} Gennemlæs og ret, og gem derefter en ny version.
+          <strong>AI-udkast.</strong> {seneste?.note ?? 'Teksten er skrevet af AI-agenten.'} Gennemlæs og ret, og gem derefter en ny version.{' '}
+          <button className="btn" style={{ minHeight: 28, padding: '0 10px', marginLeft: 6, background: '#fff', borderColor: '#e3c98f' }}
+            onClick={markerGennemlaest} title="Fjerner markeringen som AI-udkast uden at gemme en ny version">Markér som gennemlæst</button>
         </div>
       )}
       <DocEditor ref={api} opsaetning={opsaetning} serverUrl={serverUrl}

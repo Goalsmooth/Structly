@@ -4,7 +4,7 @@ import { Skel } from '@/components/Skelet';
 export default function Indlaeser() {
   return (
     <>
-      <Topbar><span className="muted">/</span><span>Indstillinger</span></Topbar>
+      <Topbar><span className="muted">/</span><span>AI-agent</span></Topbar>
       <main className="page" style={{ display: 'grid', gap: 16, maxWidth: 760 }} aria-busy="true">
         <h1>AI-agent</h1>
         <Skel w="90%" /><Skel w="60%" />
