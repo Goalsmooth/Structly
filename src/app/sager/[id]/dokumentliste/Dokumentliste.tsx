@@ -249,7 +249,7 @@ function TjekPanel({ tjek, kk, sagId }: { tjek: Tjek[] | null; kk: string | null
       <h2>Tjek for mangler{kk ? ` (${kk})` : ''}</h2>
       {!tjek ? (
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-          Vælg konstruktionsklasse (KK) i <Link href={`/sager/${sagId}`}>sagens stamdata</Link> for at se, hvilke dokumenter BR18 kræver.
+          Vælg konstruktionsklasse (KK) i <Link href={`/sager/${sagId}/stamdata`}>sagens stamdata</Link> for at se, hvilke dokumenter BR18 kræver.
         </p>
       ) : <>
         <p className="muted" style={{ margin: '0 0 8px', fontSize: 13 }}>
