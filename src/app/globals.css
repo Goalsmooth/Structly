@@ -416,7 +416,7 @@ button, a, label { touch-action: manipulation; }
 @media (max-width: 760px) {
   .soeg { flex-basis: 100%; order: 10; } .top { flex-wrap: wrap; }
   /* Brødkrummen skjules på mobil; sidens overskrift siger det samme */
-  .top > :not(.logo):not(.grow):not(.soeg):not(.klokke):not(.profil) { display: none; }
+  .top.hoved > :not(.logo):not(.grow):not(.soeg):not(.klokke):not(.profil) { display: none; }
 }
 
 .profil > summary.btn { width: auto; height: auto; display: inline-flex; place-items: initial; border-radius: 8px; }

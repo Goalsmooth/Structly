@@ -7,7 +7,7 @@ import { Soeg } from './Soeg';
 // Holdes uden opslag, så loading.tsx kan vise den med det samme.
 export function Topbar({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="top">
+    <header className="top hoved">
       <Link href="/sager" className="logo">Structly</Link>
       {children}
       <span className="grow" />
