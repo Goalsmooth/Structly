@@ -37,7 +37,7 @@ alter table public.firma_medlemmer enable row level security;
 
 do $$ begin
   create policy "medlemmer læser eget firma" on public.firmaer for select to authenticated
-    using (exists (select 1 from public.firma_medlemmer m where m.firma_id = id and m.bruger = auth.uid()));
+    using (exists (select 1 from public.firma_medlemmer m where m.firma_id = firmaer.id and m.bruger = auth.uid()));
 exception when duplicate_object then null; end $$;
 do $$ begin
   create policy "eget medlemskab" on public.firma_medlemmer for select to authenticated using (bruger = auth.uid());
