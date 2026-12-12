@@ -48,6 +48,14 @@ Licens: Community-udgaven er gratis (AGPL, op til 20 samtidige forbindelser). Fl
 - Alt agenten skriver gemmes som ny version med `kilde = 'ai'` og vises som AI-udkast i editoren.
 - Kræver `SUPABASE_SERVICE_ROLE_KEY` som hemmelig miljøvariabel i Vercel.
 
+## Vidensbase (Eurocode og BR18)
+Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_normer`, `soeg_eurocode`, `hent_afsnit`, `soeg_br18` og `hent_br18_side`.
+- **Eurocodes**: brugeren uploader egne PDF'er. De ligger privat i bucket `viden` under `<ejer>/` og må aldrig committes (licenserede). Teksten læses med `unpdf`, deles op ved afsnitsoverskrifter (6.3.2.1, Annex B) og gemmes i `viden_afsnit` med norm, afsnit og side. Normens betegnelse læses fra forsiden og kan rettes.
+- **BR18**: `src/lib/viden/br18.ts` henter kravsiderne fra forsiden af bygningsreglementet.dk plus siderne i `EKSTRA_SIDER` (nationale annekser, vejledninger til kap. 15) og indekserer PDF'erne. En ny PDF-adresse betyder ny tekst; afløste udgaver slettes. Kører hver nat via Vercel Cron (`/api/viden/br18`) og kan startes med "Hent BR18 nu".
+- **Søgning**: Postgres-fritekst (engelsk + dansk), funktionen `soeg_viden`. Agenten slår selv op og henviser fx "DS/EN 1993-1-1, afsnit 6.3.2, s. 61".
+- Opsætning: kør `supabase/migrations/0004_vidensbase.sql`, og sæt `CRON_SECRET` i Vercel (en lang tilfældig tekst).
+- Skannede PDF'er uden tekstlag skal have OCR først.
+
 ## Skabeloner (fase 2)
 Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (beholder indholdet, fjerner kun de gule SBi 271-vejledningsbokse, sætter indholdsfortegnelsen på egen side og laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
 

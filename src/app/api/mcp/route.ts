@@ -5,6 +5,8 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod';
 import { agentApi, brugerFraNoegle, STAMFELTER } from '@/lib/agent';
 import { DOKUMENTER } from '@/lib/dokumenter';
+import { hentAfsnit, listNormer, soeg } from '@/lib/viden/indeks';
+import { br18Url, hentHtml, htmlTilTekst, links } from '@/lib/viden/br18';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -18,14 +20,16 @@ Regler:
 5. Skriv sagligt, kort og i BR18-sprog. Henvis til andre dokumenter (A1.1, A2.1 osv.) frem for at gentage.
 6. Afsnit med status "eksempeltekst" indeholder skabelonens eksempel (markeret [Eksempel tekst]) og skal erstattes helt.
 7. Alt du skriver gemmes som AI-udkast, som ingeniøren gennemlæser og godkender.
-Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> stil spørgsmål -> skriv_afsnit med flere afsnit ad gangen.`;
+8. Normer og krav: slå op i vidensbasen i stedet for at skrive efter hukommelsen. soeg_eurocode/hent_afsnit for Eurocodes og nationale annekser, soeg_br18/hent_br18_side for BR18. Henvis med den henvisning, værktøjet giver (fx "DS/EN 1993-1-1, afsnit 6.3.2, s. 61" eller "BR18 § 344"). Findes en norm ikke i vidensbasen, så skriv "[Mangler: <norm> i vidensbasen]".
+9. Når du nævner gældende normer, nationale annekser eller BR18-krav, så tjek dem mod BR18 (fx siden med nationale annekser), og skriv det, der gælder nu. Afviger sagens tekst fra det gældende, så sig det til brugeren.
+Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> slå normer og krav op -> stil spørgsmål -> skriv_afsnit med flere afsnit ad gangen.`;
 
 const tekst = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 1) }] });
 const fejl = (e: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] });
 
 function server(ejer: string, origin: string) {
   const api = agentApi(ejer, origin);
-  const s = new McpServer({ name: 'structly', version: '0.2.0' }, { instructions: INSTRUKTIONER });
+  const s = new McpServer({ name: 'structly', version: '0.3.0' }, { instructions: INSTRUKTIONER });
   const koder = DOKUMENTER.map((d) => d.kode) as [string, ...string[]];
   const kald = <A,>(fn: (a: A) => Promise<unknown>) => async (a: A) => { try { return tekst(await fn(a)); } catch (e) { return fejl(e); } };
 
@@ -55,6 +59,34 @@ function server(ejer: string, origin: string) {
       note: z.string().optional(),
     },
   }, kald((a) => api.skrivAfsnit(a.sag_id, a.dokument, a.afsnit, a.note)));
+
+  // Vidensbase: brugerens egne Eurocode-PDF'er og BR18 fra bygningsreglementet.dk.
+  s.registerTool('list_normer', {
+    description: 'Viser hvilke Eurocodes og nationale annekser der ligger i brugerens vidensbase, og hvornår BR18 sidst er hentet.',
+    inputSchema: {},
+  }, kald(() => listNormer(ejer)));
+  s.registerTool('soeg_eurocode', {
+    description: 'Fritekstsøgning i brugerens Eurocodes og nationale annekser. Returnerer uddrag med henvisning (norm, afsnit, side). Søg gerne på engelsk og dansk fagord, fx "lateral torsional buckling" eller "snelast tagform". Hent derefter hele afsnittet med hent_afsnit, før du citerer.',
+    inputSchema: { soegning: z.string().min(2), norm: z.string().optional().describe('Begræns til en norm, fx "1993-1-1" eller "1991-1-3 DK NA"'), antal: z.number().int().min(1).max(25).optional() },
+  }, kald((a) => soeg(ejer, a.soegning, 'eurocode', a.norm, a.antal)));
+  s.registerTool('hent_afsnit', {
+    description: 'Henter hele teksten i et afsnit inkl. underafsnit, med henvisning til side. Fx norm "1993-1-1", afsnit "6.3.2"; "Annex B"; eller norm "BR18", afsnit "§ 344".',
+    inputSchema: { norm: z.string().min(2), afsnit: z.string().min(1) },
+  }, kald((a) => hentAfsnit(ejer, a.norm, a.afsnit)));
+  s.registerTool('soeg_br18', {
+    description: 'Fritekstsøgning i BR18 (krav, bilag, nationale annekser og vejledninger fra bygningsreglementet.dk, hentet hver nat). Returnerer uddrag med § og link.',
+    inputSchema: { soegning: z.string().min(2), antal: z.number().int().min(1).max(25).optional() },
+  }, kald((a) => soeg(ejer, a.soegning, 'br18', undefined, a.antal)));
+  s.registerTool('hent_br18_side', {
+    description: 'Henter en side direkte fra bygningsreglementet.dk lige nu (aktuel udgave), som tekst med links til undersider og PDF\'er. Uden url: forsiden. Brug den til at bekræfte gældende krav, fx /nationale-annekser/nationale-annekser/nationale-annekser/ eller /tekniske-bestemmelser/15/krav/.',
+    inputSchema: { url: z.string().optional() },
+  }, kald(async (a) => {
+    const url = br18Url(a.url || '/');
+    const html = await hentHtml(url);
+    const tekst = htmlTilTekst(html);
+    return { url, hentet: new Date().toISOString(), tekst: tekst.length > 20000 ? tekst.slice(0, 20000) + '\n[… afkortet]' : tekst,
+      links: links(html, url).filter((l) => l.tekst && !new URL(l.url).pathname.startsWith('/historisk')).slice(0, 150) };
+  }));
   return s;
 }
 
