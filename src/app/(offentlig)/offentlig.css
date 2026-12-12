@@ -1,0 +1,158 @@
+/* Offentlig side (Persuade-tilstand): samme farver og skrift som appen, men større typografi og mere luft.
+   Alt er afgrænset under .off, så appens egne flader ikke påvirkes. */
+.off { scroll-padding-top: 80px; --bredde: 1120px; min-height: 100vh; display: flex; flex-direction: column; font-size: 16px; line-height: 1.6; }
+.off main { flex: 1; }
+.off-bredde { width: 100%; max-width: var(--bredde); margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.off h1 { font-size: clamp(38px, 6.4vw, 72px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 600; margin: 0; }
+.off h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 600; margin: 0 0 24px; text-wrap: balance; }
+.off h3 { font-size: 17px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; }
+.off p { margin: 0; }
+.off a:focus-visible, .off button:focus-visible, .off input:focus-visible, .off textarea:focus-visible, .off video:focus-visible {
+  outline: 2px solid var(--acc); outline-offset: 3px; }
+
+/* Spring til indhold (kun synlig ved tastatur) */
+.off-spring { position: absolute; left: 12px; top: -60px; padding: 8px 12px; background: var(--panel); border-radius: 8px; z-index: 10; }
+.off-spring:focus { top: 12px; }
+
+/* Topbar med faner */
+.off-top { position: sticky; top: 0; z-index: 5; background: rgba(244, 244, 242, .94); border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top); }
+.off-top-indre { display: flex; align-items: center; gap: 28px; min-height: 64px; }
+.off-logo { font-weight: 650; font-size: 18px; letter-spacing: -0.02em; text-decoration: none; }
+.off-faner { display: flex; gap: 4px; flex: 1; }
+.off-faner a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; text-decoration: none;
+  color: var(--muted); font-size: 15px; font-weight: 500; border-radius: 8px; transition: color .15s; }
+.off-faner a:hover { color: var(--ink); }
+.off-faner a[aria-current="page"] { color: var(--ink); }
+.off-faner a[aria-current="page"]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -10px; height: 2px; background: var(--acc); }
+.off-login { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 500; text-decoration: none;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); transition: border-color .15s; }
+.off-login:hover { border-color: #c9cbc6; }
+
+/* Knapper */
+.off-knap { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-weight: 550; text-decoration: none;
+  cursor: pointer; touch-action: manipulation; transition: background .15s, border-color .15s; }
+.off-knap:hover { border-color: #c9cbc6; }
+.off-knap.primaer { background: var(--acc); border-color: var(--acc); color: #fff; }
+.off-knap.primaer:hover { background: #0a4a46; border-color: #0a4a46; }
+.off-knap:disabled { opacity: .6; cursor: default; }
+.off-knap.lys { background: #fff; border-color: #fff; color: var(--acc); }
+.off-knap.lys:hover { background: var(--acc-soft); }
+
+/* Forside: øverste del */
+.off-helt { padding-top: clamp(48px, 9vw, 112px); }
+.off-intro { font-size: clamp(17px, 1.6vw, 20px); color: var(--muted); max-width: 40em; margin-top: 20px !important; text-wrap: pretty; }
+.off-handlinger { display: flex; flex-wrap: wrap; gap: 12px; margin: 32px 0 56px; }
+.off-video { margin: 0; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(29, 31, 30, .04), 0 24px 48px -24px rgba(29, 31, 30, .18); }
+.off-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--bg); }
+
+/* Sektioner */
+.off-sektion { padding-top: clamp(72px, 10vw, 128px); }
+.off-center { text-align: center; display: grid; justify-items: center; gap: 24px; padding-bottom: 24px; }
+.off-center .off-intro { margin-top: 0 !important; color: var(--ink); }
+
+/* Funktioner: to kolonner adskilt af tynde linjer, med de dokumentnumre ingeniøren kender */
+.off-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px;
+  border-top: 1px solid var(--line); }
+.off-liste li { padding: 26px 0 28px; border-bottom: 1px solid var(--line); }
+.off-liste p { color: var(--muted); max-width: 34em; }
+.off-dok { display: flex; gap: 6px; margin-bottom: 12px; }
+.off-dok span { font-size: 12.5px; font-weight: 600; color: var(--acc); background: var(--acc-soft); border-radius: 6px; padding: 2px 8px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Trin (rigtig rækkefølge, derfor nummereret) */
+.off-trin { list-style: none; counter-reset: trin; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.off-trin li { counter-increment: trin; padding-top: 20px; border-top: 2px solid var(--ink); color: var(--muted); font-size: 17px; }
+.off-trin li::before { content: counter(trin); display: block; font-size: 15px; font-weight: 600; color: var(--acc); margin-bottom: 10px;
+  font-variant-numeric: tabular-nums; }
+.off-trin strong { color: var(--ink); font-weight: 600; }
+
+/* Afslutning: den ene mørke flade på siden */
+.off-afslut { margin-top: clamp(80px, 11vw, 144px); background: var(--acc); color: #fff; padding: clamp(56px, 8vw, 96px) 0; }
+.off-afslut .off-bredde { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 32px; }
+.off-afslut-tekst { font-size: clamp(30px, 4.4vw, 52px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 600; }
+
+/* Undersider */
+.off-sidehoved { padding-top: clamp(48px, 8vw, 96px); padding-bottom: 8px; }
+.off-sidehoved h1 { font-size: clamp(34px, 5vw, 56px); }
+
+/* Eksempler: tekst til venstre, video til højre */
+.off-eksempel { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start;
+  padding-top: clamp(56px, 8vw, 96px); }
+.off-eksempel h2 { margin-bottom: 14px; }
+.off-eksempel-tekst > p { color: var(--muted); }
+.off-eksempel ol { margin: 20px 0 0; padding-left: 22px; display: grid; gap: 8px; }
+.off-eksempel ol li::marker { color: var(--acc); font-weight: 600; }
+.off-boks { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px 32px; }
+.off-boks-titel { font-weight: 600; margin-bottom: 12px !important; }
+.off-boks ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+
+/* Pris */
+.off-pris { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 56px; margin-top: 48px; }
+.off-pris-hoved { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 32px; display: grid; align-content: start; }
+.off-pris-navn { font-weight: 600; color: var(--muted); }
+.off-pris-beloeb { font-size: clamp(44px, 5vw, 60px); font-weight: 600; letter-spacing: -0.035em; line-height: 1.1; margin-top: 10px !important; }
+.off-pris-enhed { color: var(--muted); }
+.off-pris-gratis { margin: 20px 0 24px !important; font-weight: 550; color: var(--acc); }
+.off-pris-liste { list-style: none; margin: 0; padding: 0; align-self: start; border-top: 1px solid var(--line); }
+.off-pris-liste li { padding: 14px 0 14px 30px; border-bottom: 1px solid var(--line); position: relative; }
+.off-pris-liste li::before { content: ''; position: absolute; left: 4px; top: 21px; width: 12px; height: 6px;
+  border-left: 2px solid var(--acc); border-bottom: 2px solid var(--acc); transform: rotate(-45deg); }
+.off-pris-andet { grid-column: 2; margin: 32px 0 0; display: grid; gap: 20px; }
+.off-pris-andet dt { font-weight: 600; }
+.off-pris-andet dd { margin: 2px 0 0; color: var(--muted); }
+
+/* Kontakt */
+.off-kontakt { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; scroll-margin-top: 80px; }
+.off-kontakt h2 { margin-bottom: 0; }
+.off-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 14px; padding: 32px; }
+.off-hel { grid-column: 1 / -1; }
+.off-felt { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.off-felt > span, .off-felt legend { font-size: 14px; font-weight: 500; padding: 0; }
+.off-felt em { font-style: normal; color: var(--muted); font-weight: 400; }
+.off-felt input:not([type="radio"]), .off-felt textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px;
+  background: #fff; color: var(--ink); font: inherit; font-size: 16px; }
+.off-felt textarea { resize: vertical; min-height: 112px; }
+.off-felt input:focus-visible, .off-felt textarea:focus-visible { outline-offset: 0; border-color: var(--acc); }
+.off-felt input[aria-invalid="true"] { border-color: var(--err); }
+.off-valg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.off-valg label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line);
+  border-radius: 9px; cursor: pointer; font-size: 15px; }
+.off-valg label:has(input:checked) { border-color: var(--acc); background: var(--acc-soft); }
+.off-valg input { accent-color: var(--acc); margin: 0; }
+.off-honning { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.off-send { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.off-fejl { color: var(--err); font-size: 15px; }
+.off-tak { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 32px; font-size: 18px; font-weight: 550; }
+
+/* Bund */
+.off-fod { margin-top: clamp(72px, 10vw, 128px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.off-afslut + .off-fod, .off main:has(.off-afslut:last-child) + .off-fod { margin-top: 0; }
+.off-fod-indre { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; padding-top: 28px; padding-bottom: 28px;
+  font-size: 14px; color: var(--muted); }
+.off-fod-indre span:first-child { font-weight: 600; color: var(--ink); }
+
+/* Mobil */
+@media (max-width: 860px) {
+  .off-liste, .off-trin, .off-eksempel, .off-pris, .off-kontakt { grid-template-columns: minmax(0, 1fr); }
+  .off-pris-andet { grid-column: 1; }
+  .off-pris-liste { margin-top: 32px; }
+  .off-eksempel, .off-kontakt { gap: 28px; }
+  .off-trin { gap: 24px; }
+}
+@media (max-width: 640px) {
+  .off-bredde { padding-left: 18px; padding-right: 18px; }
+  .off-top-indre { flex-wrap: wrap; gap: 0 12px; min-height: 0; padding-top: 8px; }
+  .off-logo { flex: 1; }
+  .off-faner { order: 3; flex-basis: 100%; margin: 0 -12px; overflow-x: auto; }
+  .off-faner a { white-space: nowrap; }
+  .off-faner a[aria-current="page"]::after { bottom: 0; }
+  .off-login { min-height: 40px; }
+  .off-handlinger .off-knap { flex: 1 1 100%; }
+  .off-form { grid-template-columns: minmax(0, 1fr); padding: 22px; }
+  .off-pris-hoved { padding: 24px; }
+  .off-video { border-radius: 10px; }
+}
