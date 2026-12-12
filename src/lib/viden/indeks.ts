@@ -1,4 +1,5 @@
 import 'server-only';
+import { listehenvisning } from '@/lib/skrivestil';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { delIBidder, findNorm, laesSider, type Bid } from './pdf';
 import { docxTilTekst, erPdf, erTekstfil, erWord } from './tekst';
@@ -7,7 +8,7 @@ import { br18Oversigt, hentHtml, htmlTilTekst, pdfLinks } from './br18';
 
 type Db = ReturnType<typeof supabaseAdmin>;
 
-export const KATEGORIER = ['Eurocode / norm', 'Anvisning / vejledning', 'Tidligere sag', 'Notat / egen viden', 'Produktblad', 'Andet'] as const;
+export const KATEGORIER = ['Eurocode / norm', 'Anvisning / vejledning', 'Tidligere sag', 'Stilforlæg / eksempelrapport', 'Notat / egen viden', 'Produktblad', 'Andet'] as const;
 
 async function gemBidder(db: Db, kilde: { id: string; ejer: string | null; type: string; norm: string; kategori?: string | null }, bidder: Bid[]) {
   await db.from('viden_afsnit').delete().eq('kilde_id', kilde.id);
@@ -156,7 +157,7 @@ export async function soeg(ejer: string, soegning: string, type: 'eget' | 'br18'
   if (error) throw new Error(`Søgningen fejlede: ${error.message}`);
   return {
     soegemaade: vektor ? 'ord + betydning' : 'kun ord (ingen embeddings)',
-    resultater: (data as Fund[]).map((f) => ({ henvisning: henvisning(f), kategori: f.kategori ?? undefined, norm: f.norm, afsnit: f.afsnit, side: f.side, url: f.url ?? undefined, uddrag: f.uddrag })),
+    resultater: (data as Fund[]).map((f) => ({ henvisning: henvisning(f), liste_henvisning: listehenvisning(f), kategori: f.kategori ?? undefined, norm: f.norm, afsnit: f.afsnit, side: f.side, url: f.url ?? undefined, uddrag: f.uddrag })),
   };
 }
 
@@ -177,7 +178,7 @@ export async function hentAfsnit(ejer: string, norm: string, afsnit: string, typ
     if (tekst.length > 12000) { tekst += '\n[… afkortet – hent et underafsnit for resten]'; break; }
     tekst += `\n\n[${henvisning(d)}]\n${d.tekst}`;
   }
-  return { fundet: true, henvisning: henvisning(data[0]), tekst: tekst.trim() };
+  return { fundet: true, henvisning: henvisning(data[0]), liste_henvisning: listehenvisning(data[0]), tekst: tekst.trim() };
 }
 
 export async function listKilder(ejer: string) {

@@ -4,6 +4,9 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { DOKUMENTER, findDokument, skabelonSti } from '@/lib/dokumenter';
 import { figurFiler, laesAfsnit, skabelonEfter, skrivAfsnit } from '@/lib/docx-afsnit';
 import { ALLE_MAPPER, kodNavn, uploadMappe } from '@/lib/mappestruktur';
+import { blokkeTilTekst, kvalitetstjek, normaliserTal, samlHenvisninger, type Blok } from '@/lib/skrivestil';
+
+export type AfsnitInput = { tag: string; tekst?: string; indhold?: Blok[]; henvisninger?: string[]; hele_afsnittet?: boolean };
 
 export const hashNoegle = (n: string) => createHash('sha256').update(n).digest('hex');
 
@@ -111,15 +114,26 @@ export function agentApi(ejer: string, origin: string) {
       });
     },
 
-    async skrivAfsnit(sagId: string, kode: string, afsnit: { tag: string; tekst: string; hele_afsnittet?: boolean }[], note?: string) {
+    async skrivAfsnit(sagId: string, kode: string, input: AfsnitInput[], note?: string, ignorerFejl = false) {
       await sag(sagId);
       if (!findDokument(kode)) throw new Error(`Ukendt dokument ${kode}.`);
       const { buf, version } = await docx(sagId, kode);
       // tekst "=" genskriver afsnittet med den nuværende tekst (fx for at få ny formatering).
-      if (afsnit.some((a) => a.tekst.trim() === '=')) {
-        const nu = await laesAfsnit(buf);
-        afsnit = afsnit.map((a) => (a.tekst.trim() === '=' ? { ...a, tekst: nu[a.tag] ?? '' } : a));
-      }
+      const nu = input.some((a) => a.tekst?.trim() === '=') ? await laesAfsnit(buf) : {};
+      const kvalitet: Record<string, string[]> = {};
+      const fejl: string[] = [];
+      const afsnit = input.map((a) => {
+        const genskriv = a.tekst?.trim() === '=';
+        if (!a.tekst?.trim() && !a.indhold?.length) throw new Error(`Afsnit ${a.tag}: angiv indhold (eller tekst).`);
+        const raa = genskriv ? nu[a.tag] ?? '' : a.indhold?.length ? blokkeTilTekst(a.indhold) : a.tekst!;
+        // Henvisninger samles nederst uden sidetal; tal og enheder normaliseres (decimalkomma, mellemrum før enheden).
+        const tekst = samlHenvisninger(raa, a.henvisninger ?? []).split('\n').map(normaliserTal).join('\n');
+        const tjek = kvalitetstjek(tekst);
+        if (!genskriv) fejl.push(...tjek.fejl.map((f) => `${a.tag}: ${f}`));
+        if (tjek.advarsler.length) kvalitet[a.tag] = tjek.advarsler;
+        return { tag: a.tag, tekst, hele_afsnittet: a.hele_afsnittet };
+      });
+      if (fejl.length && !ignorerFejl) throw new Error(`Teksten blev ikke gemt. Ret følgende og skriv igen:\n- ${fejl.join('\n- ')}`);
       const billeder = await figurer(sagId, afsnit.flatMap((a) => figurFiler(a.tekst)));
       const { docx: ny, ukendte } = await skrivAfsnit(buf, Object.fromEntries(afsnit.map((a) => [a.tag, a.tekst])), billeder,
         afsnit.filter((a) => a.hele_afsnittet).map((a) => a.tag));
@@ -131,7 +145,8 @@ export function agentApi(ejer: string, origin: string) {
       const { error } = await db.from('dokumentversioner').insert({ sag_id: sagId, kode, version: nyVersion, sti, kilde: 'ai', oprettet_af: ejer,
         note: note ?? `AI-udkast: ${afsnit.map((a) => a.tag.replace('afsnit:', '')).join(', ')}` });
       if (error) throw new Error('Versionen kunne ikke registreres.');
-      return { dokument: kode, version: nyVersion, skrevne_afsnit: afsnit.length, status: 'Gemt som AI-udkast. Ingeniøren skal gennemlæse det i Structly.' };
+      return { dokument: kode, version: nyVersion, skrevne_afsnit: afsnit.length, status: 'Gemt som AI-udkast. Ingeniøren skal gennemlæse det i Structly.',
+        ...(Object.keys(kvalitet).length ? { kvalitetstjek: kvalitet, naeste_skridt: 'Ret advarslerne og skriv afsnittene igen.' } : {}) };
     },
   };
 }

@@ -7,29 +7,34 @@ import { agentApi, brugerFraNoegle, STAMFELTER } from '@/lib/agent';
 import { DOKUMENTER } from '@/lib/dokumenter';
 import { hentAfsnit, KATEGORIER, listKilder, soeg } from '@/lib/viden/indeks';
 import { br18Url, hentHtml, htmlTilTekst, links } from '@/lib/viden/br18';
+import { SKRIVEVEJLEDNING } from '@/lib/skrivestil';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const INSTRUKTIONER = `Du er sparringspartner for en rådgivende ingeniør og skriver udkast til den statiske dokumentation (BR18, SBi-anvisning 271) i Structly.
+const REGLER = `Du er sparringspartner for en rådgivende ingeniør og skriver udkast til den statiske dokumentation (BR18, SBi-anvisning 271) i Structly.
 Regler:
-1. Opfind aldrig noget. Skriv kun det, der står i materialet fra brugeren, i sagens stamdata eller i offentligt tilgængelige registre (fx BBR, matrikel), og angiv kilden.
+1. Opfind aldrig noget. Skriv kun det, der står i materialet fra brugeren, i sagens stamdata eller i offentligt tilgængelige registre (fx BBR, matrikel), og angiv kilden i afsnittets henvisninger.
 2. Er du i tvivl, eller mangler et oplysning, så spørg brugeren, før du skriver. Kan du ikke spørge, skriv "[Mangler: <hvad>]" i teksten.
 3. Laster, materialeparametre, klasser og beregningsresultater må aldrig gættes.
 4. Følg SBi 271's indhold for hvert afsnit. Vejledningen fra list_afsnit beskriver, hvad afsnittet skal indeholde.
-5. Skriv sagligt, kort og i BR18-sprog. Henvis til andre dokumenter (A1.1, A2.1 osv.) frem for at gentage.
+5. Skriv sagligt og præcist i BR18-sprog efter skrivestilen nedenfor. Henvis til andre dokumenter (A1.1, A2.1 osv.) frem for at gentage.
 6. Afsnit med status "eksempeltekst" indeholder skabelonens eksempel (markeret [Eksempel tekst]) og skal erstattes helt.
 7. Alt du skriver gemmes som AI-udkast, som ingeniøren gennemlæser og godkender.
-8. Baggrundsviden: slå op i vidensbasen i stedet for at skrive efter hukommelsen. soeg_viden/hent_afsnit for brugerens eget materiale (Eurocodes, nationale annekser, anvisninger, tidligere sager, notater), soeg_br18/hent_br18_side for BR18. Søgningen forstår betydning, så spørg med almindelige ord på dansk eller engelsk; prøv gerne flere formuleringer. Henvis med den henvisning, værktøjet giver (fx "DS/EN 1993-1-1, afsnit 6.3.2, s. 61" eller "BR18 § 344"). Findes noget ikke i vidensbasen, så skriv "[Mangler: <kilde> i vidensbasen]". Tidligere sager er inspiration til formulering og opbygning; tal og forudsætninger derfra må ikke overføres til en ny sag.
+8. Baggrundsviden: slå op i vidensbasen i stedet for at skrive efter hukommelsen. soeg_viden/hent_afsnit for brugerens eget materiale (Eurocodes, nationale annekser, anvisninger, tidligere sager, notater), soeg_br18/hent_br18_side for BR18. Søgningen forstår betydning, så spørg med almindelige ord på dansk eller engelsk; prøv gerne flere formuleringer. Brug "henvisning" (med afsnit og side) til selv at finde tilbage til stedet, og sæt "liste_henvisning" (uden sidetal) i afsnittets henvisninger. Findes noget ikke i vidensbasen, så skriv "[Mangler: <kilde> i vidensbasen]". Tidligere sager og stilforlæg er inspiration til formulering og opbygning; tal og forudsætninger derfra må ikke overføres til en ny sag.
 9. Når du nævner gældende normer, nationale annekser eller BR18-krav, så tjek dem mod BR18 (fx siden med nationale annekser), og skriv det, der gælder nu. Afviger sagens tekst fra det gældende, så sig det til brugeren.
-Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> slå normer og krav op -> stil spørgsmål -> skriv_afsnit med flere afsnit ad gangen.`;
+Arbejdsgang: list_sager/hent_sag -> list_afsnit for hvert dokument -> hent_stilforlaeg for afsnittets emne -> slå normer og krav op -> stil spørgsmål -> gennemlæs udkastet -> skriv_afsnit med flere afsnit ad gangen -> ret kvalitetstjekkets advarsler.`;
+
+const INSTRUKTIONER = `${REGLER}
+
+${SKRIVEVEJLEDNING}`;
 
 const tekst = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data, null, 1) }] });
 const fejl = (e: unknown) => ({ isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] });
 
 function server(ejer: string, origin: string) {
   const api = agentApi(ejer, origin);
-  const s = new McpServer({ name: 'structly', version: '0.4.0' }, { instructions: INSTRUKTIONER });
+  const s = new McpServer({ name: 'structly', version: '0.5.0' }, { instructions: INSTRUKTIONER });
   const koder = DOKUMENTER.map((d) => d.kode) as [string, ...string[]];
   const kald = <A,>(fn: (a: A) => Promise<unknown>) => async (a: A) => { try { return tekst(await fn(a)); } catch (e) { return fejl(e); } };
 
@@ -50,15 +55,51 @@ function server(ejer: string, origin: string) {
     description: 'Viser et dokuments afsnit med tag, titel, SBi 271-vejledning, status og nuværende tekst.',
     inputSchema: { sag_id: z.string().uuid(), dokument: z.enum(koder) },
   }, kald((a) => api.listAfsnit(a.sag_id, a.dokument)));
+  const blok = z.discriminatedUnion('type', [
+    z.object({ type: z.literal('afsnit'), tekst: z.string().min(1).describe('Ét naturligt tekstafsnit (2-5 sætninger, ét emne). Ingen kildehenvisninger.') }),
+    z.object({ type: z.literal('overskrift'), tekst: z.string().min(1), niveau: z.union([z.literal(1), z.literal(2), z.literal('unummereret')]).optional()
+      .describe('1: nummereret underoverskrift (fx 2.3.1), 2: et niveau dybere, unummereret: underoverskrift i skabelonens stil. Ikke i afsnit med underafsnit.') }),
+    z.object({ type: z.literal('liste'), punkter: z.array(z.string().min(1)).min(1), nummereret: z.boolean().optional().describe('true ved rækkefølge eller trin') }),
+    z.object({ type: z.literal('tabel'), raekker: z.array(z.array(z.string())).min(2).describe('Første række er kolonneoverskrifter'), titel: z.string().optional().describe('Fx "Tabel 2.1: Laster på tagkonstruktion"') }),
+    z.object({ type: z.literal('formel'), udtryk: z.string().min(1).describe('Lineær notation: M_{Ed} = \\frac{q_{d} L^{2}}{8}, \\gamma_{M0}, \\sqrt{x}, \\cdot, \\le'),
+      nr: z.string().optional().describe('Formelnummer, fx "3.1"'),
+      symboler: z.array(z.object({ symbol: z.string(), forklaring: z.string().describe('Forklaring med enhed, fx "regningsmæssigt moment [kNm]"') })).optional() }),
+    z.object({ type: z.literal('figur'), fil: z.string().describe('PNG fra sagens mapper'), tekst: z.string().optional().describe('Fx "Figur 1: Plan af stueetage"') }),
+  ]);
   s.registerTool('skriv_afsnit', {
-    description: 'Skriver tekst i et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Tekst: almindelige afsnit adskilt af linjeskift; linjer der starter med "- " bliver punkter. Brug [Mangler: ...] for oplysninger, du ikke har. Formatering: \"## Titel\" giver en nummereret underoverskrift (\"###\" et niveau dybere, \"####\" en unummereret underoverskrift i skabelonens stil), **tekst** bliver fed, _{x} sænket og ^{x} hævet skrift (matematisk notation, fx γ_{M}, kN/m^{2}), [^tekst] en fodnote (lille, kursiv), linjer \"| a | b |\" bliver en tabel (første række er overskrift; en linje \"Tabel x.y: …\" lige før bliver tabeltekst), og [figur: filnavn.png | Figur 1: tekst] indsætter en PNG fra sagens mapper. Brug ikke ## i et afsnit, der har underafsnit (fx 4.1). Tekst \"=\" genskriver afsnittet med den nuværende tekst (ny formatering). hele_afsnittet: true fjerner også skabelonens tabeller og eksempeltekst under feltet (se skabelonindhold_efter_teksten i list_afsnit).',
+    description: 'Skriver et eller flere afsnit og gemmer en ny version markeret som AI-udkast. Brug "indhold" (en liste af blokke: afsnit, liste, overskrift, tabel, formel, figur) og "henvisninger" (samlet kildeliste nederst i afsnittet, uden sidetal). Dokumentmotoren sætter alt på brødtekstens venstrekant, laver lister, Word-formler med symbolforklaring, tabeller og henvisningslisten, normaliserer tal og enheder (12,5 kN) og fjerner sidetal fra henvisninger. Inden for en tekst: **fed**, _{x} sænket og ^{x} hævet skrift (γ_{M}, kN/m^{2}), [^tekst] fodnote. Et kvalitetstjek køres før gemning: kildehenvisninger i brødteksten stopper skrivningen; advarsler (lange tekstblokke, opremsninger i brødtekst, personlig form, terminologi, forkortelser) returneres og skal rettes. hele_afsnittet: true fjerner også skabelonens tabeller og eksempeltekst under feltet (se skabelonindhold_efter_teksten i list_afsnit). Bagudkompatibelt: "tekst" i stedet for indhold (linjer = afsnit, "- " punkter, "1. " nummererede punkter, "## Titel" underoverskrift, "| a | b |" tabel, "$$ udtryk $$ (nr)" formel med ":: symbol | forklaring" under, [figur: fil.png | Figur 1: tekst]); tekst "=" genskriver afsnittet med ny formatering.',
     inputSchema: {
       sag_id: z.string().uuid(),
       dokument: z.enum(koder),
-      afsnit: z.array(z.object({ tag: z.string().startsWith('afsnit:'), tekst: z.string().min(1), hele_afsnittet: z.boolean().optional() })).min(1),
+      afsnit: z.array(z.object({
+        tag: z.string().startsWith('afsnit:'),
+        indhold: z.array(blok).optional().describe('Afsnittets indhold i rækkefølge. Foretrukket frem for tekst.'),
+        henvisninger: z.array(z.string()).optional().describe('Kilder brugt i afsnittet, vist samlet nederst. Kun dokumentet, fx "DS/EN 1991-1-3 + DK NA: Snelast" – ingen sidetal, afsnitsnr. eller §.'),
+        tekst: z.string().optional().describe('Alternativ til indhold (se beskrivelsen).'),
+        hele_afsnittet: z.boolean().optional(),
+      })).min(1),
       note: z.string().optional(),
+      ignorer_fejl: z.boolean().optional().describe('Kun hvis brugeren udtrykkeligt beder om at gemme trods kvalitetstjekkets fejl.'),
     },
-  }, kald((a) => api.skrivAfsnit(a.sag_id, a.dokument, a.afsnit, a.note)));
+  }, kald((a) => api.skrivAfsnit(a.sag_id, a.dokument, a.afsnit, a.note, a.ignorer_fejl)));
+
+  s.registerTool('hent_stilforlaeg', {
+    description: 'Henter uddrag af ingeniørens egne rapporter (vidensbasens kategorier "Stilforlæg / eksempelrapport" og "Tidligere sag") om et emne, så teksten kan skrives i samme tone, opbygning og terminologi. Brug før skriv_afsnit. Tal, laster og forudsætninger må aldrig overføres.',
+    inputSchema: {
+      emne: z.string().min(2).describe('Afsnittets emne eller titel, fx "konstruktioners art og opbygning" eller "snelast"'),
+      antal: z.number().int().min(1).max(10).optional(),
+    },
+  }, kald(async (a) => {
+    const n = a.antal ?? 4;
+    const [stil, sager] = await Promise.all([
+      soeg(ejer, a.emne, 'eget', { kategori: 'Stilforlæg' }, n),
+      soeg(ejer, a.emne, 'eget', { kategori: 'Tidligere sag' }, n),
+    ]);
+    const uddrag = [...stil.resultater, ...sager.resultater].slice(0, n).map((r) => ({ kilde: r.henvisning, kategori: r.kategori, tekst: r.uddrag }));
+    return uddrag.length
+      ? { uddrag, brug: 'Efterlign tone, afsnitsopdeling, lister og formuleringer. Overfør aldrig tal, laster eller forudsætninger. Hent hele afsnittet med hent_afsnit ved behov.' }
+      : { uddrag: [], besked: 'Ingen stilforlæg endnu. Brugeren kan uploade eksempelrapporter i Vidensbase med kategorien "Stilforlæg / eksempelrapport". Følg skrivestilen i instruktionerne.' };
+  }));
 
   // Vidensbase: brugerens egne Eurocode-PDF'er og BR18 fra bygningsreglementet.dk.
   s.registerTool('list_kilder', {
@@ -66,7 +107,7 @@ function server(ejer: string, origin: string) {
     inputSchema: {},
   }, kald(() => listKilder(ejer)));
   s.registerTool('soeg_viden', {
-    description: `Søger i brugerens eget materiale: Eurocodes, nationale annekser, anvisninger, tidligere sager, notater. Hybrid søgning: finder både de præcise ord og tekst med samme betydning, også på tværs af dansk og engelsk. Returnerer uddrag med henvisning (kilde, afsnit, side). Hent hele afsnittet med hent_afsnit, før du citerer. Kategorier: ${KATEGORIER.join(', ')}.`,
+    description: `Søger i brugerens eget materiale: Eurocodes, nationale annekser, anvisninger, tidligere sager, notater. Hybrid søgning: finder både de præcise ord og tekst med samme betydning, også på tværs af dansk og engelsk. Returnerer uddrag med henvisning (kilde, afsnit, side) til dit eget opslag og liste_henvisning (uden sidetal) til afsnittets henvisninger. Hent hele afsnittet med hent_afsnit, før du bruger det. Kategorier: ${KATEGORIER.join(', ')}.`,
     inputSchema: {
       soegning: z.string().min(2).describe('Spørgsmål eller fagord, fx "hvordan beregnes kipning af en stålbjælke" eller "snelast på saddeltag"'),
       kilde: z.string().optional().describe('Begræns til en kilde, fx "1993-1-1" eller "1991-1-3 DK NA"'),
