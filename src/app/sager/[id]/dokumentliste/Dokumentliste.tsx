@@ -6,6 +6,8 @@ import { datoDK, type Sag } from '@/lib/sag';
 import { naesteRevision } from '@/lib/revision';
 import type { AutoFelt, Firma, Raekke, Tjek } from '@/lib/dokumentliste';
 import { Toast } from '@/components/Toast';
+import { Menu } from '@/components/Menu';
+import { DownloadSimple } from '@phosphor-icons/react';
 import { UdgivKnap } from '@/components/UdgivKnap';
 import { flytPost, gemFirmaer, nyRevision, opdaterPost, sletPost, tilfoejPost } from './actions';
 
@@ -63,18 +65,18 @@ export function Dokumentliste({ sag, raekker: alle, firmaer, tjek, manglende, id
       <section>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
           <h1 style={{ marginRight: 'auto' }}>A0 Dokumentfortegnelse</h1>
-          <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse`} title="Henter listen som Excel i firmaets A0-skabelon">Excel</a>
-          <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse?format=docx`} title="Henter listen som Word-dokument">Word</a>
-          <a className="btn" href={`/sager/${sag.id}/dokumentfortegnelse?format=pdf`} title="Henter listen som PDF, klar til myndigheden">PDF</a>
+          <Menu label="Hent dokumentlisten" tekst="Hent" ikon={<DownloadSimple size={18} aria-hidden />}>
+            <a href={`/sager/${sag.id}/dokumentfortegnelse`} title="Henter listen som Excel i firmaets A0-skabelon">Excel</a>
+            <a href={`/sager/${sag.id}/dokumentfortegnelse?format=docx`} title="Henter listen som Word-dokument">Word</a>
+            <a href={`/sager/${sag.id}/dokumentfortegnelse?format=pdf`} title="Henter listen som PDF, klar til myndigheden">PDF</a>
+          </Menu>
           {a0 && <UdgivKnap primary disabled={venter} title="Udgiver A0 som ny revision med dagens dato"
             label={`Udgiv A0 ${revTekst(naesteRevision(a0.historik.at(-1)?.revision))}`}
             overskrift={`Udgiv A0 ${revTekst(naesteRevision(a0.historik.at(-1)?.revision))}`}
             onUdgiv={(note) => koer('A0 udgivet', () => nyRevision(sag.id, a0.id, note, idag))} />}
         </div>
         <p className="muted" style={{ margin: '0 0 14px', maxWidth: 760 }}>
-          Sagens dokumenter oplistes automatisk med dato, revision og ansvarlige. Grå tekst er automatisk; skriv i et felt for at
-          overstyre det, og tøm feltet for at gå tilbage til det automatiske. Rækker uden Structly-dokument (fx beregninger eller
-          tegninger fra andre) udfyldes manuelt og får revisioner under <em>Detaljer</em>.
+          Grå tekst udfyldes automatisk. Skriv i et felt for at overstyre det, og tøm feltet for at gå tilbage.
         </p>
         <p aria-live="polite" className={status.fejl ? 'err' : 'muted'}
           style={{ minHeight: 21, margin: '0 0 6px', fontSize: 13 }}>{venter ? 'Gemmer…' : status.tekst}</p>

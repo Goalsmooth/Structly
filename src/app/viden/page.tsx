@@ -21,8 +21,7 @@ export default async function Viden() {
       <main className="page" style={{ display: 'grid', gap: 16, maxWidth: 900 }}>
         <h1>Vidensbase</h1>
         <p className="muted" style={{ margin: 0 }}>
-          Baggrundsviden til AI-agenten: normer, anvisninger, tidligere sager og egne notater. Agenten søger både på ord og på
-          betydning og henviser til kilde, afsnit og side. Dit materiale er privat. BR18 hentes automatisk fra bygningsreglementet.dk hver nat.
+          Normer, anvisninger og tidligere sager, som AI-agenten slår op i og henviser til. Dit materiale er privat; BR18 hentes automatisk hver nat.
         </p>
         <Vidensbase kategorier={[...KATEGORIER]} semantisk={harEmbeddings()} kilder={kilder ?? []} br18={{ opdateret: br18?.opdateret ?? null, status: br18?.vaerdi ?? null, kilder: count ?? 0 }} />
       </main>

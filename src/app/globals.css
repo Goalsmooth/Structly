@@ -397,3 +397,27 @@ button, a, label { touch-action: manipulation; }
   .dl-bred { display: none; }
   .dl-handling { grid-column: 3; grid-row: 1 / span 2; }
 }
+
+/* Søgning i topbaren */
+.soeg { position: relative; flex: 0 1 380px; }
+.soeg label { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: #f9f9f7; color: var(--muted); }
+.soeg label:focus-within { border-color: var(--acc); background: #fff; }
+.soeg input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; }
+.soeg-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 320px; max-height: min(70vh, 520px); overflow: auto;
+  overscroll-behavior: contain; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / .12); }
+.soeg-panel h2 { margin: 6px 8px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.soeg-panel ul { list-style: none; margin: 0 0 4px; padding: 0; }
+.soeg-panel a { display: grid; gap: 1px; padding: 7px 8px; border-radius: 6px; text-decoration: none; }
+.soeg-panel a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soeg-panel a .muted { font-size: 12px; }
+.soeg-panel a:hover, .soeg-panel a:focus-visible { background: var(--bg); outline: none; }
+.soeg-panel p { margin: 8px; }
+@media (max-width: 760px) {
+  .soeg { flex-basis: 100%; order: 10; } .top { flex-wrap: wrap; }
+  /* Brødkrummen skjules på mobil; sidens overskrift siger det samme */
+  .top > :not(.logo):not(.grow):not(.soeg):not(.klokke):not(.profil) { display: none; }
+}
+
+.profil > summary.btn { width: auto; height: auto; display: inline-flex; place-items: initial; border-radius: 8px; }
+.profil-menu a.btn-lignende, .profil-menu a[download] { white-space: nowrap; }
