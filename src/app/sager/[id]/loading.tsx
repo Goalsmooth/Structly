@@ -1,23 +1,21 @@
 import { Topbar } from '@/components/Topbar';
 import { Skel, SkelListe } from '@/components/Skelet';
 
+// Pladsholder for sagens forside (stifinderen): titel, værktøjslinje og mappeliste.
 export default function Indlaeser() {
   return (
     <>
       <Topbar><span className="muted">/</span><Skel w={160} /></Topbar>
-      <main className="page" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 380px', gap: 24, alignItems: 'start' }} aria-busy="true">
-        <section style={{ display: 'grid', gap: 12 }}>
-          <Skel w="55%" h={24} />
-          <Skel w="35%" />
-          <div style={{ display: 'flex', gap: 12, margin: '4px 0 12px' }}><Skel w={220} h={36} /><Skel w={130} h={36} /></div>
-          <Skel w={260} />
-          <SkelListe raekker={6} kolonner={['64px', '1fr', '160px']} />
-          <Skel w={240} style={{ marginTop: 16 }} />
-          <SkelListe raekker={5} kolonner={['64px', '1fr', '160px']} />
-        </section>
-        <div className="card" style={{ display: 'grid', gap: 14 }}>
-          <Skel w={90} h={16} />
-          {Array.from({ length: 8 }, (_, i) => <div key={i} style={{ display: 'grid', gap: 6 }}><Skel w={90} h={10} /><Skel h={36} /></div>)}
+      <main className="page" style={{ maxWidth: 1120 }} aria-busy="true">
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, marginBottom: 16 }}>
+          <div style={{ flex: 1, display: 'grid', gap: 8 }}><Skel w="45%" h={22} /><Skel w="30%" /></div>
+          <Skel w={100} h={36} />
+        </div>
+        <div className="card" style={{ padding: 0 }}>
+          <div style={{ display: 'flex', gap: 12, padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
+            <Skel w={36} h={36} /><Skel w={200} h={16} style={{ alignSelf: 'center' }} /><span style={{ flex: 1 }} /><Skel w={130} h={36} />
+          </div>
+          <div style={{ padding: '0 14px' }}><SkelListe raekker={10} kolonner={['28px', '1fr', '160px', '90px']} /></div>
         </div>
       </main>
     </>
