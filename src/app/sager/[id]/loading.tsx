@@ -1,7 +1,7 @@
 import { Topbar } from '@/components/Topbar';
 import { Skel, SkelListe } from '@/components/Skelet';
 
-// Pladsholder for sagens forside (stifinderen): titel, værktøjslinje og mappeliste.
+// Pladsholder for sagens forside: titel, faner og dokumentlisten.
 export default function Indlaeser() {
   return (
     <>
@@ -11,11 +11,12 @@ export default function Indlaeser() {
           <div style={{ flex: 1, display: 'grid', gap: 8 }}><Skel w="45%" h={22} /><Skel w="30%" /></div>
           <Skel w={100} h={36} />
         </div>
+        <div className="faner" aria-hidden>{[90, 50, 70, 130].map((w, i) => <span key={i} style={{ padding: '15px 14px' }}><Skel w={w} /></span>)}</div>
         <div className="card" style={{ padding: 0 }}>
           <div style={{ display: 'flex', gap: 12, padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
-            <Skel w={36} h={36} /><Skel w={200} h={16} style={{ alignSelf: 'center' }} /><span style={{ flex: 1 }} /><Skel w={130} h={36} />
+            <Skel w={200} h={16} style={{ alignSelf: 'center' }} /><span style={{ flex: 1 }} /><Skel w={150} h={36} />
           </div>
-          <div style={{ padding: '0 14px' }}><SkelListe raekker={10} kolonner={['28px', '1fr', '160px', '90px']} /></div>
+          <div style={{ padding: '0 14px' }}><SkelListe raekker={12} kolonner={['64px', '1fr', '160px', '150px', '70px']} /></div>
         </div>
       </main>
     </>

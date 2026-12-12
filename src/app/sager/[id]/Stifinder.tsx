@@ -97,7 +97,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer, kontrol }: { sag
   const iKontrol = (kode: string | null, fil?: string) => aabenKontrol && kontrol.dokumenter.some((d) => (fil ? d.fil === fil : d.kode === kode));
   const uploadMaal = useRef(mappe);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const href = (sti: string) => (sti ? `/sager/${sag.id}?mappe=${encodeURIComponent(sti)}` : `/sager/${sag.id}`);
+  const href = (sti: string) => (sti ? `/sager/${sag.id}?mappe=${encodeURIComponent(sti)}` : `/sager/${sag.id}#filer`);
   const gaaTil = (sti: string) => { window.history.pushState(null, '', href(sti)); setMenu(null); setStatus(''); };
   /** Link til en mappe: almindeligt link (kan åbnes i ny fane), men et normalt klik skifter mappe uden serverkald. */
   const MappeLink = ({ sti, ...p }: { sti: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) => (
