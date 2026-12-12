@@ -66,6 +66,15 @@ Siden "Vidensbase" (`/viden`) og MCP-værktøjerne `list_kilder`, `soeg_viden`, 
 ## Skabeloner (fase 2)
 Kilde: "Rapport skabeloner/Skabeloner". Renses med `tools/rens_skabelon.py` (beholder indholdet, fjerner kun de gule SBi 271-vejledningsbokse, sætter indholdsfortegnelsen på egen side og laver afsnitsfelter `afsnit:<nr>`) og derefter `tools/to_content_controls.py`. Afsnit og vejledning: `src/lib/skabeloner/<kode>.json`.
 
+## Sagens stifinder
+Når en sag åbnes, vises sagens faste mappestruktur (`src/lib/mappestruktur.ts`) som i Windows Stifinder (`src/app/sager/[id]/Stifinder.tsx`).
+- Adresselinje med brødkrummesti og "Op"-knap. Mappen står i adressen (`?mappe=…`), så tilbage-knappen og links virker.
+- Dokumenterne (A1.1, A2.1 …) ligger automatisk i deres mappe med status (AI-udkast, version, revision). Ikke startede dokumenter genereres fra skabelonen med sagens stamdata, når de åbnes. Udgivne revisioner vises i X1 - Aflevering.
+- Upload med knap eller træk og slip af filer og hele mapper (indholdet lægges i målmappen). Træk en fil ind på en mappe for at flytte den.
+- Højreklik eller "…": forhåndsvis (PDF og billeder), hent, omdøb, flyt og slet (med bekræftelse). Tastatur: Menu-tasten eller Shift+F10.
+- Stamdata ligger på `/sager/[id]/stamdata`. `/sager/[id]/filer` sender videre til stifinderen.
+- Ikoner: Phosphor (`@phosphor-icons/react`), regular-vægt.
+
 ## Mangler (næste faser)
 - CC beregnes automatisk: grænseværdier fra DS/INF 1990:2024, tabel 2 skal indtastes i `src/lib/klassifikation.ts`
 - PDF/A via Gotenberg (LibreOffice) på egen server

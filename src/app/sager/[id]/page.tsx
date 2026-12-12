@@ -2,63 +2,46 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Topbar } from '@/components/Topbar';
 import { supabaseServer } from '@/lib/supabase/server';
-import { DOKUMENTER } from '@/lib/dokumenter';
+import { ALLE_MAPPER, afkodNavn, uploadMappe } from '@/lib/mappestruktur';
 import type { Sag } from '@/lib/sag';
-import { Stamdata } from './Stamdata';
+import type { Upload, Version } from './sagsfiler';
+import { Stifinder } from './Stifinder';
 
-export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+// Sagens forside er stifinderen: den faste mappestruktur med dokumenter og egne filer.
+export default async function SagSide({ params, searchParams }: {
+  params: Promise<{ id: string }>; searchParams: Promise<{ mappe?: string }>;
+}) {
+  const [{ id }, { mappe }] = await Promise.all([params, searchParams]);
   const sb = await supabaseServer();
+  const uploads: Upload[] = [];
   const [{ data: sag }, { data: versioner }] = await Promise.all([
     sb.from('sager').select('*').eq('id', id).single<Sag>(),
-    sb.from('dokumentversioner').select('kode, version, oprettet, revision, kilde').eq('sag_id', id).order('version', { ascending: false }),
+    sb.from('dokumentversioner').select('kode, version, sti, kilde, oprettet, revision, revisionsdato')
+      .eq('sag_id', id).order('version', { ascending: false }),
+    ...ALLE_MAPPER.map(async (m) => {
+      const { data } = await sb.storage.from('dokumenter').list(uploadMappe(id, m), { limit: 1000 });
+      for (const f of data ?? []) {
+        if (f.id) uploads.push({ mappe: m, navn: afkodNavn(f.name), stoerrelse: f.metadata?.size ?? 0, aendret: f.updated_at ?? f.created_at ?? null });
+      }
+    }),
   ]);
   if (!sag) notFound();
-  const seneste = new Map<string, { version: number; oprettet: string; kilde: string }>();
-  const rev = new Map<string, string>();
-  for (const v of versioner ?? []) {
-    if (!seneste.has(v.kode)) seneste.set(v.kode, v);
-    if (v.revision && !rev.has(v.kode)) rev.set(v.kode, v.revision);
-  }
-  const dato = new Intl.DateTimeFormat('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const aktuel = mappe && ALLE_MAPPER.includes(mappe) ? mappe : '';
 
   return (
     <>
       <Topbar><span className="muted">/</span><span>{sag.navn}</span></Topbar>
-      <main className="page" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 380px', gap: 24, alignItems: 'start' }}>
-        <section>
-          <h1 style={{ marginBottom: 4 }}>{sag.navn}</h1>
-          <p className="muted" style={{ margin: '0 0 12px' }}>{[sag.sagsnummer, sag.adresse].filter(Boolean).join(' · ') || 'Udfyld stamdata til højre'}</p>
-          <a className="btn" href={`/sager/${id}/dokumentfortegnelse`} style={{ marginBottom: 16, marginLeft: -12 }}
-            title="Henter A0 Dokumentfortegnelse udfyldt med dokumenternes revisioner">Hent A0 Dokumentfortegnelse (Excel)</a>
-          <Link className="btn" href={`/sager/${id}/filer`} style={{ marginBottom: 16 }}
-            title="Viser sagens mappestruktur, uploadede filer og download af hele strukturen">Mapper og filer</Link>
-          {(['A', 'B'] as const).map((serie) => (
-            <div key={serie} style={{ marginBottom: 24 }}>
-              <h2>{serie === 'A' ? 'A-serie — konstruktionsdokumentation' : 'B-serie — kontroldokumentation'}</h2>
-              <ul style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--line)' }}>
-                {DOKUMENTER.filter((d) => d.serie === serie).map((d) => {
-                  const v = seneste.get(d.kode);
-                  return (
-                    <li key={d.kode} style={{ borderBottom: '1px solid var(--line)' }}>
-                      <Link href={`/sager/${id}/${encodeURIComponent(d.kode)}`} title={`Åbner ${d.kode} i editoren`}
-                        style={{ display: 'grid', gridTemplateColumns: '64px 1fr auto', gap: 12, padding: '11px 4px', textDecoration: 'none' }}>
-                        <span className="num" style={{ fontWeight: 600 }}>{d.kode}</span>
-                        <span>{d.titel}</span>
-                        <span className="muted num">
-                          {v?.kilde === 'ai' && <span style={{ color: '#8a5a00', marginRight: 8 }}>AI-udkast</span>}
-                          {rev.has(d.kode) && <span style={{ marginRight: 8 }}>Rev. {rev.get(d.kode)}</span>}
-                          {v ? `Version ${v.version} · ${dato.format(new Date(v.oprettet))}` : 'Ikke startet'}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </section>
-        <Stamdata sag={sag} />
+      <main className="page" style={{ maxWidth: 1120 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+          <div style={{ flex: 1 }}>
+            <h1>{sag.navn}</h1>
+            <p className="muted" style={{ margin: '2px 0 0' }}>
+              {[sag.sagsnummer, sag.adresse].filter(Boolean).join(' · ') || <>Ingen stamdata endnu. <Link href={`/sager/${id}/stamdata`}>Udfyld stamdata</Link></>}
+            </p>
+          </div>
+          <Link className="btn" href={`/sager/${id}/stamdata`} title="Sagsoplysninger, klasser og ansvarlige, som flettes ind i alle dokumenter">Stamdata</Link>
+        </div>
+        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} mappe={aktuel} />
       </main>
     </>
   );
