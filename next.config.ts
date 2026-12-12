@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   // PDF-læseren (pdf.js) indlæses af Node direkte i stedet for at blive bundtet.
   serverExternalPackages: ['unpdf', '@napi-rs/canvas'],
+  // Editorsiden læser skabelonen direkte fra disken, når et dokument åbnes første gang.
+  outputFileTracingIncludes: { '/sager/**': ['./public/templates/*.docx'] },
   // Skabelonerne caches i browseren, så de ikke hentes igen ved hvert dokument.
   async headers() {
     return [

@@ -2,13 +2,20 @@
 
 // Tynd indpakning af ONLYOFFICE Docs. Resten af appen kender kun exportDocx,
 // så editoren kan udskiftes uden at røre andre filer.
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import { SkelPapir } from '@/components/Skelet';
+import type { EditorOpsaetning } from '@/lib/editor-forbered';
 
 export type DocEditorApi = {
   exportDocx: () => Promise<Blob>;
 };
 
-type Props = { source: Blob; fileName: string; userName: string; onReady: () => void; onChange: () => void; onError: (msg: string) => void };
+type Props = {
+  /** Signeret konfiguration, som serveren gør klar (streames fra siden). */
+  opsaetning: Promise<EditorOpsaetning>;
+  serverUrl: string;
+  onReady: () => void; onChange: () => void; onError: (msg: string) => void;
+};
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let loader: Promise<any> | null = null;
@@ -25,11 +32,12 @@ function loadApi(serverUrl: string): Promise<any> {
   return loader;
 }
 
-export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ source, fileName, onReady, onChange, onError }, ref) {
+export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ opsaetning, serverUrl, onReady, onChange, onError }, ref) {
   const id = `onlyoffice-${useId().replace(/:/g, '')}`;
   const ed = useRef<any>(null);
   const venter = useRef<{ resolve: (b: Blob) => void; reject: (e: Error) => void } | null>(null);
   const cb = useRef({ onReady, onChange, onError });
+  const [klar, setKlar] = useState(false);
   cb.current = { onReady, onChange, onError };
 
   useImperativeHandle(ref, () => ({
@@ -43,16 +51,17 @@ export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ so
   useEffect(() => {
     let dead = false;
     (async () => {
-      const r = await fetch('/api/onlyoffice', { method: 'POST', body: source, headers: { 'x-filnavn': encodeURIComponent(fileName) } });
-      if (!r.ok) throw new Error('Dokumentet kunne ikke gøres klar til editoren.');
-      const { serverUrl, config } = await r.json();
-      const DocsAPI = await loadApi(serverUrl);
+      // Editorens kode og dokumentets opsætning hentes samtidig.
+      const [DocsAPI, { config }] = await Promise.all([
+        loadApi(serverUrl),
+        opsaetning.catch(() => { throw new Error('Dokumentet kunne ikke gøres klar til editoren. Genindlæs siden.'); }),
+      ]);
       if (dead) return;
       ed.current = new DocsAPI.DocEditor(id, {
         ...config,
         type: 'desktop', width: '100%', height: '100%',
         events: {
-          onDocumentReady: () => cb.current.onReady(),
+          onDocumentReady: () => { setKlar(true); cb.current.onReady(); },
           onDocumentStateChange: (e: any) => { if (e.data) cb.current.onChange(); },
           onDownloadAs: async (e: any) => {
             const v = venter.current; venter.current = null;
@@ -60,16 +69,18 @@ export const DocEditor = forwardRef<DocEditorApi, Props>(function DocEditor({ so
             const res = await fetch('/api/onlyoffice/hent', { method: 'POST', body: JSON.stringify({ url: e.data.url }) });
             if (res.ok) v.resolve(await res.blob()); else v.reject(new Error('Dokumentet kunne ikke hentes fra editoren.'));
           },
-          onError: () => cb.current.onError('Der opstod en fejl i editoren. Gem dit arbejde og genindlæs siden.'),
+          onError: () => { setKlar(true); cb.current.onError('Der opstod en fejl i editoren. Gem dit arbejde og genindlæs siden.'); },
         },
       });
-    })().catch((e) => cb.current.onError(e.message));
+    })().catch((e) => { setKlar(true); cb.current.onError(e.message); });
     return () => { dead = true; try { ed.current?.destroyEditor(); } catch { /* allerede lukket */ } ed.current = null; };
-  }, [source, fileName, id]);
+  }, [opsaetning, serverUrl, id]);
 
   return (
-    <div style={{ minHeight: 0, height: '100%', background: 'var(--desk)' }}>
+    <div style={{ minHeight: 0, height: '100%', background: 'var(--desk)', position: 'relative' }}>
       <div id={id} />
+      {/* Et tomt ark, indtil editoren har tegnet dokumentet, så skærmen aldrig står tom. */}
+      {!klar && <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: 'var(--desk)' }}><SkelPapir /></div>}
     </div>
   );
 });

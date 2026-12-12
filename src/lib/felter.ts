@@ -20,7 +20,9 @@ export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Reco
   const zip = await JSZip.loadAsync(buf);
   for (const navn of Object.keys(zip.files).filter((n) => DELE.test(n))) {
     const doc = new DOMParser().parseFromString(await zip.file(navn)!.async('string'), 'text/xml');
-    const sdts = doc.getElementsByTagNameNS(W, 'sdt');
+    // Fast liste: xmldoms lister er "levende" og gennemløber hele dokumentet igen ved hver ændring,
+    // hvilket gjorde fletningen af store dokumenter mange gange langsommere.
+    const sdts = Array.from(doc.getElementsByTagNameNS(W, 'sdt'));
     let aendret = false;
     for (let i = 0; i < sdts.length; i++) {
       const pr = sdts[i].getElementsByTagNameNS(W, 'sdtPr')[0];

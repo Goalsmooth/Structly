@@ -3,13 +3,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { DocEditor, type DocEditorApi } from '@/components/DocEditor';
-import { udfyldFelter } from '@/lib/felter';
-import { supabaseBrowser } from '@/lib/supabase/client';
+import type { EditorOpsaetning } from '@/lib/editor-forbered';
 import { feltvaerdier, type Sag } from '@/lib/sag';
 
 type Rev = { revision: string | null; revisionsdato: string | null };
 type Props = {
-  sag: Sag; kode: string; titel: string; bruger: string;
+  sag: Sag; kode: string; titel: string; filnavn: string;
+  opsaetning: Promise<EditorOpsaetning>; serverUrl: string;
   seneste: { version: number; sti: string; kilde: string; note: string | null } | null;
   udgivet: Rev | null;
 };
@@ -17,9 +17,8 @@ type Props = {
 const naesteRevision = (r: string | null | undefined) => (!r ? '-' : r === '-' ? 'A' : String.fromCharCode(r.charCodeAt(0) + 1));
 const iDag = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props) {
+export function EditorSide({ sag, kode, titel, filnavn, seneste, udgivet, opsaetning, serverUrl }: Props) {
   const api = useRef<DocEditorApi>(null);
-  const [kilde, setKilde] = useState<Blob | null>(null);
   const [version, setVersion] = useState(seneste?.version ?? 0);
   const [status, setStatus] = useState('Indlæser dokument…');
   const [klar, setKlar] = useState(false);
@@ -27,28 +26,14 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
   const [arbejder, setArbejder] = useState(false);
   const [rev, setRev] = useState<Rev | null>(udgivet);
   const [aiUdkast, setAiUdkast] = useState(seneste?.kilde === 'ai');
-  const filnavn = `${sag.sagsnummer || 'sag'}_C05_${kode} ${titel}_N01`;
 
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  // Stamdata flettes ind i selve filen, før editoren åbner den. Det tager millisekunder,
-  // mens fletning i den åbne editor tog flere sekunder, fordi hver ændring tegner alle sider om.
-  const flet = async (b: Blob, r: Rev | null) => new Blob([(await udfyldFelter(await b.arrayBuffer(), feltvaerdier(sag, r ?? undefined))) as Uint8Array<ArrayBuffer>], { type: DOCX });
-
-  useEffect(() => {
-    (async () => {
-      let b: Blob;
-      if (seneste) {
-        const { data, error } = await supabaseBrowser().storage.from('dokumenter').download(seneste.sti);
-        if (error || !data) return setStatus('Dokumentet kunne ikke hentes. Genindlæs siden.');
-        b = data;
-      } else {
-        const r = await fetch(`/templates/${kode}.docx`);
-        if (!r.ok) return setStatus('Skabelonen kunne ikke hentes. Genindlæs siden.');
-        b = await r.blob();
-      }
-      setKilde(await flet(b, udgivet));
-    })();
-  }, [kode, seneste]);
+  // Ved åbning fletter serveren stamdata ind (se lib/editor-forbered). Ved gem og hent flettes i browseren;
+  // fletteren (JSZip) hentes først, når den skal bruges, så siden og editoren starter hurtigere.
+  const flet = async (b: Blob, r: Rev | null) => {
+    const { udfyldFelter } = await import('@/lib/felter');
+    return new Blob([(await udfyldFelter(await b.arrayBuffer(), feltvaerdier(sag, r ?? undefined))) as Uint8Array<ArrayBuffer>], { type: DOCX });
+  };
 
   useEffect(() => {
     if (!aendret) return;
@@ -59,6 +44,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
 
   function paaKlar() {
     setKlar(true);
+    void import('@/lib/felter'); void import('@/lib/supabase/client'); // klar til første gem
     setAendret(false);
     setStatus(version ? `Version ${version}` : 'Ny fra skabelon – ikke gemt');
   }
@@ -71,6 +57,7 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
       const blob = await flet(await api.current.exportDocx(), nyRev ?? rev);
       const ny = version + 1;
       const sti = `${sag.id}/${kode}/v${ny}.docx`;
+      const { supabaseBrowser } = await import('@/lib/supabase/client');
       const sb = supabaseBrowser();
       const up = await sb.storage.from('dokumenter').upload(sti, blob, { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
       if (up.error) throw up.error;
@@ -113,10 +100,8 @@ export function EditorSide({ sag, kode, titel, seneste, udgivet, bruger }: Props
           <strong>AI-udkast.</strong> {seneste?.note ?? 'Teksten er skrevet af AI-agenten.'} Gennemlæs og ret, og gem derefter en ny version.
         </div>
       )}
-      {kilde && (
-        <DocEditor ref={api} source={kilde} fileName={`${filnavn}.docx`} userName={bruger}
-          onReady={paaKlar} onChange={() => { if (klar) setAendret(true); }} onError={setStatus} />
-      )}
+      <DocEditor ref={api} opsaetning={opsaetning} serverUrl={serverUrl}
+        onReady={paaKlar} onChange={() => { if (klar) setAendret(true); }} onError={setStatus} />
     </div>
   );
 }
