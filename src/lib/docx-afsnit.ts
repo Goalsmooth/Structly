@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
 import { fraOmml, M, tilOmml } from '@/lib/formel';
 import { brugSkrifttype } from '@/lib/skrifttype';
+import { opdaterNumre, REF_PREFIX, refId } from '@/lib/docx-numre';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -62,6 +63,11 @@ function linjeAf(p: XElement): string {
   const noter = p.ownerDocument ? fodnoteTekster.get(p.ownerDocument) : undefined;
   let s = '';
   for (let j = 0; j < rs.length; j++) {
+    const fld = rs[j].parentNode as XElement | null;
+    if (fld?.localName === 'fldSimple') {
+      const rf = new RegExp(`^\\s*REF\\s+${REF_PREFIX}(\\S+)`).exec(fld.getAttributeNS(W, 'instr') ?? '');
+      if (rf) { if (fld.getElementsByTagNameNS(W, 'r')[0] === rs[j]) s += `{ref:${rf[1]}}`; continue; }
+    }
     const ref = rs[j].getElementsByTagNameNS(W, 'footnoteReference')[0];
     if (ref) { s += `[^${noter?.get(ref.getAttributeNS(W, 'id') ?? '') ?? ''}]`; continue; }
     const ts = rs[j].getElementsByTagNameNS(W, 't');
@@ -101,6 +107,15 @@ function tekstAf(sdt: XElement): string {
     const descr = el.getElementsByTagNameNS(WP, 'docPr')[0]?.getAttribute('descr');
     if (descr?.startsWith('figur:')) { linjer.push(`[${descr}]`); forrige = el; continue; }
     if (stil(el) === 'Billedtekst' && forrige?.getElementsByTagNameNS(WP, 'docPr')[0]?.getAttribute('descr')?.startsWith('figur:')) { forrige = el; continue; }
+    // Tabeltekst med automatisk nummer læses tilbage som "Tabel: tekst #id".
+    const seqTabel = Array.from({ length: el.getElementsByTagNameNS(W, 'fldSimple').length }, (_, i) => el.getElementsByTagNameNS(W, 'fldSimple')[i])
+      .some((f) => /^\s*SEQ\s+Tabel/i.test(f.getAttributeNS(W, 'instr') ?? ''));
+    if (seqTabel) {
+      const bm = el.getElementsByTagNameNS(W, 'bookmarkStart')[0]?.getAttributeNS(W, 'name') ?? '';
+      const tekst = linjeAf(el).replace(/^Tabel\s*[\d.]*\s*[:.]?\s*/, '');
+      linjer.push(`Tabel: ${tekst}${bm.startsWith(REF_PREFIX) ? ` #${bm.slice(REF_PREFIX.length)}` : ''}`);
+      forrige = el; continue;
+    }
     // Formler og symbolforklaringer læses tilbage som $$ … $$ (nr) og :: symbol | forklaring.
     const oMath = el.getElementsByTagNameNS(M, 'oMath')[0];
     const tabs = el.getElementsByTagNameNS(W, 'tab');
@@ -200,11 +215,12 @@ function fodnote(doc: Doc, tekst: string): XElement | null {
 }
 
 /** Runs med **fed**, _{sænket}, ^{hævet} (matematisk notation) og [^fodnote]. */
-const MARKUP = /(\*\*[^*]+\*\*|_\{[^}]*\}|\^\{[^}]*\}|\[\^[^\]]+\])/;
+const MARKUP = /(\*\*[^*]+\*\*|_\{[^}]*\}|\^\{[^}]*\}|\[\^[^\]]+\]|\{ref:[^}]+\})/;
 function runs(doc: Doc, p: XElement, tekst: string, altFed = false, rprEkstra?: (rpr: XElement) => void) {
   const dele = tekst.split(MARKUP).filter(Boolean);
   for (const d0 of dele) {
     if (/^\[\^/.test(d0)) { const r = fodnote(doc, d0.slice(2, -1).trim()); if (r) p.appendChild(r); continue; }
+    if (/^\{ref:/.test(d0)) { p.appendChild(felt(doc, `REF ${REF_PREFIX}${refId(d0.slice(5, -1))} \\h`, '?')); continue; }
     // **fed** kan indeholde sænket/hævet skrift: kør den indre tekst igennem igen med fed.
     if (/^\*\*.*\*\*$/.test(d0) && MARKUP.test(d0.slice(2, -2))) { runs(doc, p, d0.slice(2, -2), true, rprEkstra); continue; }
     const fed = altFed || /^\*\*.*\*\*$/.test(d0);
@@ -372,44 +388,97 @@ function tabel(doc: Doc, rækker: string[][]) {
   return tbl;
 }
 
-/** Filnavne i linjer af formen [figur: fil | figurtekst]. */
+/** Figurspecifikationer i linjer af formen [figur: fil | figurtekst] (fil kan være "tegning.pdf#side=2&udsnit=…"). */
 export function figurFiler(tekst: string): string[] {
   return tekst.split(/\n/).map((l) => FIGUR.exec(l.trim())?.[1]).filter((f): f is string => !!f);
 }
 
-const pngMaal = (b: Uint8Array) => ({ w: new DataView(b.buffer, b.byteOffset).getUint32(16), h: new DataView(b.buffer, b.byteOffset).getUint32(20) });
+/** Simpelt felt (fldSimple) med et midlertidigt resultat; opdaterNumre regner det rigtige ud. */
+function felt(doc: Doc, instr: string, resultat: string) {
+  const f = doc.createElementNS(W, 'w:fldSimple'); f.setAttributeNS(W, 'w:instr', ` ${instr} `);
+  const r = doc.createElementNS(W, 'w:r'); const rpr = doc.createElementNS(W, 'w:rPr'); rpr.appendChild(doc.createElementNS(W, 'w:noProof')); r.appendChild(rpr);
+  const t = doc.createElementNS(W, 'w:t'); t.textContent = resultat; r.appendChild(t); f.appendChild(r);
+  return f;
+}
 
-/** Indsætter et PNG-billede (15 cm bredt) og en billedtekst. */
-async function figurP(zip: JSZip, doc: ReturnType<DOMParser['parseFromString']>, fil: string, billedtekst: string, png: Uint8Array, nr: number) {
+/** Bogmærke-id'er, der er ledige i dokumentet under skrivning. */
+const bogmaerkeId = new WeakMap<object, { n: number }>();
+function bogmaerke(doc: Doc, navn: string, indhold: XElement[]) {
+  const t = bogmaerkeId.get(doc) ?? { n: 0 };
+  if (!t.n) { const bs = doc.getElementsByTagNameNS(W, 'bookmarkStart'); for (let i = 0; i < bs.length; i++) t.n = Math.max(t.n, Number(bs[i].getAttributeNS(W, 'id')) || 0); t.n += 1000; }
+  bogmaerkeId.set(doc, t);
+  const id = String(++t.n);
+  const s = doc.createElementNS(W, 'w:bookmarkStart'); s.setAttributeNS(W, 'w:id', id); s.setAttributeNS(W, 'w:name', navn);
+  const e = doc.createElementNS(W, 'w:bookmarkEnd'); e.setAttributeNS(W, 'w:id', id);
+  return [s, ...indhold, e];
+}
+const tekstRun = (doc: Doc, tekst: string) => { const r = doc.createElementNS(W, 'w:r'); const t = doc.createElementNS(W, 'w:t'); t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve'); t.textContent = tekst; r.appendChild(t); return r; };
+
+/** "Plan af stueetage #plan" -> tekst og id. Et nummer foran ("Figur 3: …") fjernes, da nummeret sættes automatisk. */
+export function tekstOgId(raa: string, type: 'Figur' | 'Tabel') {
+  const m = /\s+#([A-Za-z0-9_]+)\s*$/.exec(raa);
+  const tekst = (m ? raa.slice(0, m.index) : raa).replace(new RegExp(`^${type}\\s*[\\d.]*\\s*[:.]?\\s*`, 'i'), '').trim();
+  return { tekst, id: m?.[1] ?? null };
+}
+
+/** Figur- eller tabeltekst i skabelonens stil: "Figur 1: …" og "Tabel 2.3.1: …" (kapitelnummer + løbenummer). */
+function billedtekstP(doc: Doc, type: 'Figur' | 'Tabel', tekst: string, id: string | null) {
+  const p = pMedStil(doc, 'Billedtekst', (ppr) => {
+    if (type === 'Tabel') ppr.appendChild(doc.createElementNS(W, 'w:keepNext'));
+    else { const jc = doc.createElementNS(W, 'w:jc'); jc.setAttributeNS(W, 'w:val', 'center'); ppr.appendChild(jc); }
+  });
+  p.appendChild(tekstRun(doc, `${type} `));
+  const nummer = type === 'Figur' ? [felt(doc, 'SEQ Figur \\* ARABIC', '1')]
+    : [felt(doc, 'STYLEREF 3 \\s', '1'), tekstRun(doc, '.'), felt(doc, 'SEQ Tabel \\* ARABIC \\s 3', '1')];
+  for (const n of id ? bogmaerke(doc, `${REF_PREFIX}${id}`, nummer) : nummer) p.appendChild(n);
+  if (tekst) { p.appendChild(tekstRun(doc, ': ')); runs(doc, p, tekst); }
+  return p;
+}
+
+/** Bredde og højde i pixel for PNG og JPEG. */
+function billedMaal(b: Uint8Array): { w: number; h: number; ext: 'png' | 'jpeg' } {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b[0] === 0x89 && b[1] === 0x50) return { w: dv.getUint32(16), h: dv.getUint32(20), ext: 'png' };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let i = 2; i + 9 < b.length;) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: dv.getUint16(i + 5), w: dv.getUint16(i + 7), ext: 'jpeg' };
+      i += 2 + dv.getUint16(i + 2);
+    }
+  }
+  throw new Error('Billedet skal være PNG eller JPG.');
+}
+
+/** Indsætter et billede (PNG/JPG, højst 15 cm bredt og 18 cm højt) med automatisk nummereret figurtekst. */
+async function figurP(zip: JSZip, doc: Doc, spec: string, raaTekst: string, billede: Uint8Array) {
+  const { w, h, ext } = billedMaal(billede);
   const relsSti = 'word/_rels/document.xml.rels';
   const rels = new DOMParser().parseFromString(await zip.file(relsSti)!.async('string'), 'text/xml');
   const R = 'http://schemas.openxmlformats.org/package/2006/relationships';
   const ider = new Set(Array.from({ length: rels.getElementsByTagNameNS(R, 'Relationship').length }, (_, i) => rels.getElementsByTagNameNS(R, 'Relationship')[i].getAttribute('Id')));
   let n = 1; while (ider.has(`rIdFig${n}`)) n++;
-  const rid = `rIdFig${n}`, media = `media/figur_${Date.now()}_${n}.png`;
-  zip.file(`word/${media}`, png);
+  const rid = `rIdFig${n}`, media = `media/figur_${Date.now()}_${n}.${ext === 'png' ? 'png' : 'jpeg'}`;
+  zip.file(`word/${media}`, billede);
   const rel = rels.createElementNS(R, 'Relationship');
   rel.setAttribute('Id', rid); rel.setAttribute('Type', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image'); rel.setAttribute('Target', media);
   rels.documentElement!.appendChild(rel);
   zip.file(relsSti, new XMLSerializer().serializeToString(rels));
   const ct = await zip.file('[Content_Types].xml')!.async('string');
-  if (!/Extension="png"/i.test(ct)) zip.file('[Content_Types].xml', ct.replace('<Types', '<Types').replace(/(<Types[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>'));
+  const e = ext === 'png' ? 'png' : 'jpeg';
+  if (!new RegExp(`Extension="${e}"`, 'i').test(ct)) zip.file('[Content_Types].xml', ct.replace(/(<Types[^>]*>)/, `$1<Default Extension="${e}" ContentType="image/${e}"/>`));
 
-  const { w, h } = pngMaal(png);
-  const cx = 15 * 360000, cy = Math.round((cx * h) / w);
+  let cx = 15 * 360000, cy = Math.round((cx * h) / w);
+  if (cy > 18 * 360000) { cy = 18 * 360000; cx = Math.round((cy * w) / h); }
+  const { tekst, id } = tekstOgId(raaTekst, 'Figur');
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-  const descr = esc(`figur: ${fil}${billedtekst ? ` | ${billedtekst}` : ''}`);
-  const id = 90000 + nr;
-  const xml = `<w:p xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Figur ${id}" descr="${descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${esc(fil)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
-  const p = doc.importNode(new DOMParser().parseFromString(xml, "text/xml").documentElement!, true);
-  const ud = [p];
-  if (billedtekst) {
-    const c = afsnitP(doc, billedtekst);
-    const ppr = doc.createElementNS(W, 'w:pPr'); const st = doc.createElementNS(W, 'w:pStyle');
-    st.setAttributeNS(W, 'w:val', 'Billedtekst'); ppr.appendChild(st); c.insertBefore(ppr, c.firstChild);
-    ud.push(c);
-  }
-  return ud;
+  const descr = esc(`figur: ${spec}${tekst || id ? ` | ${tekst}${id ? ` #${id}` : ''}` : ''}`);
+  const docPrIder = doc.getElementsByTagNameNS(WP, 'docPr');
+  let did = 90000; for (let i = 0; i < docPrIder.length; i++) did = Math.max(did, Number(docPrIder[i].getAttribute('id')) || 0);
+  did++;
+  const xml = `<w:p xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:pPr><w:keepNext/><w:spacing w:after="60"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${did}" name="Figur ${did}" descr="${descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${did}" name="${esc(spec.split('#')[0])}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  const p = doc.importNode(new DOMParser().parseFromString(xml, 'text/xml').documentElement!, true) as unknown as XElement;
+  return [p, billedtekstP(doc, 'Figur', tekst, id ?? refId(spec))];
 }
 
 /** Erstatter indholdet af de angivne afsnit. Afsnit, der ikke findes, returneres i `ukendte`.
@@ -421,7 +490,6 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
       (_, i) => Number(fod.getElementsByTagNameNS(W, 'footnote')[i].getAttributeNS(W, 'id')) || 0);
     fodnoteDel.set(doc, { fod, naeste: Math.max(1, ...ids) + 1 });
   }
-  let nr = 0;
   const felter = new Map(afsnitsfelter(doc).map((f) => [f.tag, f.el]));
   const ukendte = Object.keys(tekster).filter((t) => !felter.has(t));
   for (const [tag, tekst] of Object.entries(tekster)) {
@@ -435,7 +503,7 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
     for (let i = 0; i < linjer.length; i++) {
       const l = linjer[i];
       const f = FIGUR.exec(l);
-      if (f && billeder[f[1]]) { for (const p of await figurP(zip, doc, f[1], f[2] ?? '', billeder[f[1]], ++nr)) indhold.appendChild(p); continue; }
+      if (f && billeder[f[1]]) { for (const p of await figurP(zip, doc, f[1], f[2] ?? '', billeder[f[1]])) indhold.appendChild(p); continue; }
       if (/^\|.*\|$/.test(l)) {
         const rækker: string[][] = [];
         while (i < linjer.length && /^\|.*\|$/.test(linjer[i])) {
@@ -461,11 +529,13 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
         i--; continue;
       }
       // "Tabel x: …" lige før en tabel bliver tabeloverskrift
-      if (/^Tabel\s+[\d.]+[:.]/.test(l) && /^\|/.test(linjer[i + 1] ?? '')) { const p = pMedStil(doc, 'Tabeloverskrift', (ppr) => ind(doc, ppr, BRØD)); runs(doc, p, l); indhold.appendChild(p); continue; }
+      if (/^Tabel\s*[\d.]*\s*:/.test(l) && /^\|/.test(linjer[i + 1] ?? '')) { const t = tekstOgId(l, 'Tabel'); indhold.appendChild(billedtekstP(doc, 'Tabel', t.tekst, t.id)); continue; }
       const liste = (x?: string) => !!x && (PUNKT.test(x) || NUMMER.test(x));
       indhold.appendChild(afsnitP(doc, l, { naesteErListe: liste(l) && liste(linjer[i + 1]) }));
     }
   }
+  // Figur- og tabelnumre samt krydshenvisninger i hele dokumentet.
+  const { ukendteHenvisninger } = opdaterNumre(doc, await zip.file('word/styles.xml')?.async('string'), await zip.file('word/numbering.xml')?.async('string'));
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
   if (fod) {
     // Fodnoter fra omskrevne afsnit, som ikke længere henvises til, fjernes.
@@ -480,5 +550,5 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
   }
   await brugSkrifttype(zip);
   const ud = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  return { docx: ud, ukendte };
+  return { docx: ud, ukendte, ukendteHenvisninger };
 }
