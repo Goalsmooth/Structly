@@ -1,6 +1,9 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
+// Den offentlige side (forside, eksempler, pris og kontakt) kan ses uden login.
+const OFFENTLIG = ['/', '/eksempler', '/pris'];
+
 // Fornyer login-sessionen og sender ikke-loggede brugere til /login.
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -16,10 +19,13 @@ export async function middleware(request: NextRequest) {
   });
   // getClaims tjekker login-tokenet lokalt (JWKS i cache) i stedet for et kald til Supabase pr. side.
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && !request.nextUrl.pathname.startsWith('/login')) {
+  const sti = request.nextUrl.pathname;
+  // Loggede brugere går direkte til deres sager, som før.
+  if (data?.claims && sti === '/') return NextResponse.redirect(new URL('/sager', request.url));
+  if (!data?.claims && !sti.startsWith('/login') && !OFFENTLIG.includes(sti)) {
     return NextResponse.redirect(new URL('/login', request.url));
   }
   return response;
 }
 
-export const config = { matcher: ['/((?!_next|templates|api/mcp|api/onlyoffice/callback|api/viden/br18|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next|templates|video|api/mcp|api/onlyoffice/callback|api/viden/br18|favicon.ico).*)'] };

@@ -20,3 +20,10 @@ Operate-tilstand: et roligt arbejdsværktøj. Målet er få klik og ingen tvivl 
 - Handlinger står ved det, de handler om (rækkens "…"-menu), ikke i separate menuer.
 - Ingen tomme skærme: en tom liste siger, hvad man gør nu, med knappen lige dér.
 - Hastighed: se reglerne om loading.tsx og klient-state i projektets noter (hvert klik giver synlig respons straks).
+
+## Offentlig side (/, /eksempler, /pris)
+- Persuade-tilstand: samme farver og Geist som appen, men større overskrifter (op til 72 px), 16 px brødtekst og mere luft. Styles ligger i `src/app/(offentlig)/offentlig.css` under `.off`, så appen ikke påvirkes.
+- Tre faner som almindelige links, så hver fane har sin egen adresse. Loggede brugere sendes fra `/` direkte til `/sager`.
+- Den ene farvede flade er afslutningen på forsiden. Funktioner vises som liste med de dokumentnumre, ingeniøren kender (A0, A1.1, B3.1.1.1), ikke som ens kort med ikoner.
+- Videoerne ligger i `public/video/` (1280 px, komprimeret) med `preload="none"`, så intet hentes før afspil.
+- Kontaktformularen gemmer i tabellen `henvendelser` (migration 0011) med service role.
