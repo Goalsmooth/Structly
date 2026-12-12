@@ -8,10 +8,9 @@ import type { Upload, Version } from './sagsfiler';
 import { Stifinder } from './Stifinder';
 
 // Sagens forside er stifinderen: den faste mappestruktur med dokumenter og egne filer.
-export default async function SagSide({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ mappe?: string }>;
-}) {
-  const [{ id }, { mappe }] = await Promise.all([params, searchParams]);
+// Den åbne mappe står i adressen (?mappe=) og styres af stifinderen i browseren.
+export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   const sb = await supabaseServer();
   const uploads: Upload[] = [];
   const [{ data: sag }, { data: versioner }] = await Promise.all([
@@ -26,7 +25,6 @@ export default async function SagSide({ params, searchParams }: {
     }),
   ]);
   if (!sag) notFound();
-  const aktuel = mappe && ALLE_MAPPER.includes(mappe) ? mappe : '';
 
   return (
     <>
@@ -41,7 +39,7 @@ export default async function SagSide({ params, searchParams }: {
           </div>
           <Link className="btn" href={`/sager/${id}/stamdata`} title="Sagsoplysninger, klasser og ansvarlige, som flettes ind i alle dokumenter">Stamdata</Link>
         </div>
-        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} mappe={aktuel} />
+        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} />
       </main>
     </>
   );

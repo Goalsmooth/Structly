@@ -4,8 +4,8 @@
 // Dokumenterne (A1.1, A2.1 …) ligger automatisk i deres mappe, så snart de findes som version.
 // Egne filer uploades med knap eller træk og slip, og kan forhåndsvises, omdøbes, flyttes og slettes.
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowBendUpRight, ArrowUp, CaretRight, DotsThree, DownloadSimple, Eye, File, FileDoc, FileImage, FilePdf,
   FilePlus, FileXls, Folder, PencilSimple, Trash, UploadSimple, X,
@@ -61,8 +61,15 @@ function FilIkon({ navn }: { navn: string }) {
   return <File {...p} />;
 }
 
-export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versioner: Version[]; uploads: Upload[]; mappe: string }) {
+export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; versioner: Version[]; uploads: Upload[] }) {
   const router = useRouter();
+  // Mappeskift sker i browseren (history.pushState), så der ikke hentes noget fra serveren. Next holder useSearchParams i takt.
+  const sp = useSearchParams().get('mappe') ?? '';
+  const mappe = ALLE_MAPPER.includes(sp) ? sp : '';
+  // Listen opdateres med det samme ved upload, flyt og sletning; serveren henter bagefter i baggrunden.
+  const [uploads, setUploads] = useState(fraServer);
+  useEffect(() => setUploads(fraServer), [fraServer]);
+  const opdater = () => startTransition(() => router.refresh());
   const sb = useMemo(() => supabaseBrowser(), []);
   const [status, setStatus] = useState('');
   const [arbejder, setArbejder] = useState(false);
@@ -75,6 +82,14 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
   const uploadMaal = useRef(mappe);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const href = (sti: string) => (sti ? `/sager/${sag.id}?mappe=${encodeURIComponent(sti)}` : `/sager/${sag.id}`);
+  const gaaTil = (sti: string) => { window.history.pushState(null, '', href(sti)); setMenu(null); setStatus(''); };
+  /** Link til en mappe: almindeligt link (kan åbnes i ny fane), men et normalt klik skifter mappe uden serverkald. */
+  const MappeLink = ({ sti, ...p }: { sti: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, 'href'>) => (
+    <a {...p} href={href(sti)} onClick={(e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); gaaTil(sti);
+    }} />
+  );
   const fejl = /kunne ikke|findes allerede|må ikke/.test(status);
 
   /** Indholdet af en mappe, i samme rækkefølge som i Stifinder: mapper, dokumenter, filer. */
@@ -127,11 +142,13 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
     for (const [i, f] of filer.entries()) {
       setStatus(filer.length > 1 ? `Uploader ${i + 1} af ${filer.length}…` : `Uploader ${f.name}…`);
       const { error } = await sb.storage.from('dokumenter').upload(uploadSti(sag.id, maal, f.name), f, { upsert: true, contentType: f.type || undefined });
-      if (error) { setStatus(`${f.name} kunne ikke uploades. Tjek forbindelsen og prøv igen.`); setArbejder(false); router.refresh(); return; }
+      if (error) { setStatus(`${f.name} kunne ikke uploades. Tjek forbindelsen og prøv igen.`); setArbejder(false); opdater(); return; }
+      const ny: Upload = { mappe: maal, navn: f.name, stoerrelse: f.size, aendret: new Date().toISOString() };
+      setUploads((l) => [...l.filter((u) => !(u.mappe === maal && u.navn === f.name)), ny]);
     }
     setArbejder(false);
     setStatus(`${filer.length === 1 ? filer[0].name : `${filer.length} filer`} uploadet til ${sidsteDel(maal)}`);
-    router.refresh();
+    opdater();
   }
 
   function vaelgFiler(maal: string) { uploadMaal.current = maal; filInput.current?.click(); }
@@ -146,14 +163,16 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
     setArbejder(false);
     setStatus(error ? `${f.navn} kunne ikke ${maal === f.mappe ? 'omdøbes' : 'flyttes'}. Prøv igen.`
       : maal === f.mappe ? `Omdøbt til ${nytNavn}` : `${f.navn} flyttet til ${sidsteDel(maal)}`);
-    router.refresh();
+    if (!error) setUploads((l) => l.map((u) => (u === f ? { ...u, mappe: maal, navn: nytNavn } : u)));
+    opdater();
   }
 
   async function slet(f: Upload) {
     setDialog(null);
     const { error } = await sb.storage.from('dokumenter').remove([uploadSti(sag.id, f.mappe, f.navn)]);
     setStatus(error ? `${f.navn} kunne ikke slettes. Prøv igen.` : `${f.navn} slettet`);
-    router.refresh();
+    if (!error) setUploads((l) => l.filter((u) => u !== f));
+    opdater();
   }
 
   async function hentUpload(f: Upload) {
@@ -190,7 +209,7 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
     ];
     switch (el.type) {
       case 'mappe': return [
-        { label: 'Åbn', ikon: <Folder size={s} />, run: () => router.push(href(el.sti)) },
+        { label: 'Åbn', ikon: <Folder size={s} />, run: () => gaaTil(el.sti) },
         ...(kanUploade(el.sti) ? [{ label: 'Upload filer hertil', ikon: <UploadSimple size={s} />, run: () => vaelgFiler(el.sti) }] : []),
       ];
       case 'dok': return [
@@ -257,7 +276,7 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
       </>
     );
     switch (el.type) {
-      case 'mappe': return <Link className="sf-aabn" href={href(el.sti)}>{indhold}</Link>;
+      case 'mappe': return <MappeLink className="sf-aabn" sti={el.sti}>{indhold}</MappeLink>;
       case 'dok': return <Link className="sf-aabn" href={editor(el.kode)} title={el.v ? `Åbner ${el.kode} i editoren` : `Genererer ${el.kode} ud fra skabelonen med sagens stamdata`}>{indhold}</Link>;
       case 'a0': return <a className="sf-aabn" href={`/sager/${sag.id}/dokumentfortegnelse`} title="Henter dokumentfortegnelsen udfyldt med dokumenternes revisioner">{indhold}</a>;
       case 'udgivet': return <button className="sf-aabn" onClick={() => hentWord(el.kode, el.v)} title={`Henter Rev. ${el.v.revision} som Word`}>{indhold}</button>;
@@ -279,15 +298,15 @@ export function Stifinder({ sag, versioner, uploads, mappe }: { sag: Sag; versio
       onContextMenu={(e) => aabnMenu(e, null)}>
       <div className="sf-bar">
         {mappe
-          ? <Link className="btn ikon" href={href(foraelder(mappe))} aria-label="Op til overordnet mappe" title="Op til overordnet mappe"><ArrowUp size={18} aria-hidden /></Link>
+          ? <MappeLink className="btn ikon" sti={foraelder(mappe)} aria-label="Op til overordnet mappe" title="Op til overordnet mappe"><ArrowUp size={18} aria-hidden /></MappeLink>
           : <span className="btn ikon" aria-hidden style={{ opacity: .35, cursor: 'default' }}><ArrowUp size={18} /></span>}
         <nav aria-label="Mappesti" className="sf-sti">
           <ol>
-            <li><Link href={href('')} aria-current={!mappe ? 'page' : undefined}>Sagsmappe</Link></li>
+            <li><MappeLink sti="" aria-current={!mappe ? 'page' : undefined}>Sagsmappe</MappeLink></li>
             {stier.map((s) => (
               <li key={s}><CaretRight size={12} aria-hidden className="muted" />
-                <Link href={href(s)} aria-current={s === mappe ? 'page' : undefined}
-                  onDragOver={(e) => traekOver(e, s)} onDrop={(e) => slip(e, s)}>{sidsteDel(s)}</Link>
+                <MappeLink sti={s} aria-current={s === mappe ? 'page' : undefined}
+                  onDragOver={(e) => traekOver(e, s)} onDrop={(e) => slip(e, s)}>{sidsteDel(s)}</MappeLink>
               </li>
             ))}
           </ol>
