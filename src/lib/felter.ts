@@ -1,6 +1,7 @@
 // Udfylder tekstfelter (w:sdt med tag) i alle dele af en DOCX. Virker både i browser og på server.
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Document as XDoc, type Element as XEl } from '@xmldom/xmldom';
+import { brugSkrifttype } from '@/lib/skrifttype';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
@@ -34,5 +35,6 @@ export async function udfyldFelter(buf: ArrayBuffer | Uint8Array, vaerdier: Reco
     }
     if (aendret) zip.file(navn, new XMLSerializer().serializeToString(doc));
   }
+  await brugSkrifttype(zip);
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }

@@ -2,6 +2,7 @@
 import JSZip from 'jszip';
 import { DOMParser, XMLSerializer, type Element as XElement } from '@xmldom/xmldom';
 import { fraOmml, M, tilOmml } from '@/lib/formel';
+import { brugSkrifttype } from '@/lib/skrifttype';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -309,7 +310,7 @@ function overskriftP(doc: Doc, linje: string, base: number) {
 // Tabeller skrives med 9 pt i cellerne som skabelonernes egne tabeller.
 const CELLE_PT = 9;
 const CELLEMARGEN = 2 * 108; // twips, venstre + højre standardmargen i en celle
-const tegnbredde = (fed: boolean) => CELLE_PT * 20 * (fed ? 0.56 : 0.52); // twips pr. tegn, Trebuchet MS
+const tegnbredde = (fed: boolean) => CELLE_PT * 20 * (fed ? 0.56 : 0.52); // twips pr. tegn, Arial
 
 /** Kolonnebredder: hver kolonne mindst så bred, at dens længste ord står på én linje
  *  (så ord ikke brydes midt i), og resten af tabelbredden fordeles efter tekstmængde. */
@@ -477,6 +478,7 @@ export async function skrivAfsnit(buf: ArrayBuffer | Uint8Array, tekster: Record
     }
     zip.file('word/footnotes.xml', new XMLSerializer().serializeToString(fod));
   }
+  await brugSkrifttype(zip);
   const ud = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   return { docx: ud, ukendte };
 }
