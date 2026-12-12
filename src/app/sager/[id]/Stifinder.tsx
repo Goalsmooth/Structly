@@ -217,7 +217,12 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
           : { label: 'Generér dokument', ikon: <FilePlus size={s} />, run: () => router.push(editor(el.kode)) },
         { label: 'Hent som Word', ikon: <DownloadSimple size={s} />, run: () => hentWord(el.kode, el.v) },
       ];
-      case 'a0': return [{ label: 'Hent som Excel', ikon: <DownloadSimple size={s} />, run: () => { location.href = `/sager/${sag.id}/dokumentfortegnelse`; } }];
+      case 'a0': return [
+        { label: 'Åbn dokumentliste', ikon: <FileDoc size={s} />, run: () => router.push(`/sager/${sag.id}/dokumentliste`) },
+        { label: 'Hent som Excel', ikon: <DownloadSimple size={s} />, run: () => { location.href = `/sager/${sag.id}/dokumentfortegnelse`; } },
+        { label: 'Hent som Word', ikon: <DownloadSimple size={s} />, run: () => { location.href = `/sager/${sag.id}/dokumentfortegnelse?format=docx`; } },
+        { label: 'Hent som PDF', ikon: <DownloadSimple size={s} />, run: () => { location.href = `/sager/${sag.id}/dokumentfortegnelse?format=pdf`; } },
+      ];
       case 'udgivet': return [{ label: `Hent Rev. ${el.v.revision} som Word`, ikon: <DownloadSimple size={s} />, run: () => hentWord(el.kode, el.v) }];
       case 'fil': return [
         ...(forhaandsvisning(el.f.navn) ? [{ label: 'Forhåndsvis', ikon: <Eye size={s} />, run: () => vis(el.f) }] : []),
@@ -255,7 +260,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
   function statusTekst(el: El) {
     switch (el.type) {
       case 'mappe': { const n = indhold(el.sti).length; return n ? `${n} ${n === 1 ? 'element' : 'elementer'}` : 'Tom'; }
-      case 'a0': return 'Genereres automatisk';
+      case 'a0': return 'Opdateres automatisk';
       case 'udgivet': return `Rev. ${el.v.revision}`;
       case 'fil': return '';
       case 'dok': return el.v
@@ -278,7 +283,7 @@ export function Stifinder({ sag, versioner, uploads: fraServer }: { sag: Sag; ve
     switch (el.type) {
       case 'mappe': return <MappeLink className="sf-aabn" sti={el.sti}>{indhold}</MappeLink>;
       case 'dok': return <Link className="sf-aabn" href={editor(el.kode)} title={el.v ? `Åbner ${el.kode} i editoren` : `Genererer ${el.kode} ud fra skabelonen med sagens stamdata`}>{indhold}</Link>;
-      case 'a0': return <a className="sf-aabn" href={`/sager/${sag.id}/dokumentfortegnelse`} title="Henter dokumentfortegnelsen udfyldt med dokumenternes revisioner">{indhold}</a>;
+      case 'a0': return <Link className="sf-aabn" href={`/sager/${sag.id}/dokumentliste`} title="Åbner dokumentlisten, hvor den kan redigeres og hentes som Excel, Word eller PDF">{indhold}</Link>;
       case 'udgivet': return <button className="sf-aabn" onClick={() => hentWord(el.kode, el.v)} title={`Henter Rev. ${el.v.revision} som Word`}>{indhold}</button>;
       case 'fil': {
         if (omdoeb === el.id) return <Omdoeb f={el.f} gem={(n) => { setOmdoeb(null); if (n) flyt(el.f, el.f.mappe, n); }} />;
