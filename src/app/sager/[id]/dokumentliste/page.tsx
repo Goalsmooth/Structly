@@ -5,6 +5,7 @@ import { supabaseServer } from '@/lib/supabase/server';
 import { beregnRaekker, hentDokumentliste, manglendeStructly, tjekMangler } from '@/lib/dokumentliste';
 import type { Sag } from '@/lib/sag';
 import { Dokumentliste } from './Dokumentliste';
+import { SagFaner } from '../SagFaner';
 
 export default async function DokumentlisteSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,6 +26,7 @@ export default async function DokumentlisteSide({ params }: { params: Promise<{ 
         <span className="muted">/</span><Link href={`/sager/${id}`}>{sag.navn}</Link>
         <span className="muted">/</span><span>A0 Dokumentfortegnelse</span>
       </Topbar>
+      <div className="page" style={{ maxWidth: 1360, paddingBottom: 0, marginBottom: -12 }}><SagFaner sagId={id} aktiv="a0" /></div>
       <Dokumentliste sag={sag} raekker={raekker} firmaer={data.firmaer} tjek={tjekMangler(sag.kk, raekker)}
         manglende={manglendeStructly(data.poster).map((d) => ({ kode: d.kode, titel: d.titel }))} idag={idag} />
     </>

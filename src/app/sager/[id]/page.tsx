@@ -9,10 +9,11 @@ import { supabaseServer } from '@/lib/supabase/server';
 import { ALLE_MAPPER, afkodNavn, uploadMappe } from '@/lib/mappestruktur';
 import type { Sag } from '@/lib/sag';
 import type { Upload, Version } from './sagsfiler';
-import { Stifinder, type KontrolInfo } from './Stifinder';
+import type { KontrolInfo } from './Stifinder';
+import { SagVisning } from './SagVisning';
 import { Personer } from './Personer';
 
-// Sagens forside er stifinderen: den faste mappestruktur med dokumenter og egne filer.
+// Sagens forside: dokumentlisten med status, og under fanen Filer stifinderen med mappestrukturen.
 // Den åbne mappe står i adressen (?mappe=) og styres af stifinderen i browseren.
 export default async function SagSide({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -65,7 +66,7 @@ export default async function SagSide({ params }: { params: Promise<{ id: string
             </Link>
           </div>
         )}
-        <Stifinder sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} kontrol={info} />
+        <SagVisning sag={sag} versioner={(versioner ?? []) as Version[]} uploads={uploads} kontrol={info} aabne={kontrol.aabne} />
       </main>
     </>
   );
